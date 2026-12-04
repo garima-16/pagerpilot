@@ -1,0 +1,11 @@
+# Builds the good and broken images in one Cloud Build run (no local Docker needed).
+#   gcloud builds submit victim/ --config victim/cloudbuild.yaml \
+#     --substitutions=_REPO=REGION-docker.pkg.dev/PROJECT/pagerpilot
+steps:
+  - name: gcr.io/cloud-builders/docker
+    args: ["build", "-t", "${_REPO}/victim:good", "--build-arg", "BUILD_VARIANT=good", "."]
+  - name: gcr.io/cloud-builders/docker
+    args: ["build", "-t", "${_REPO}/victim:broken", "--build-arg", "BUILD_VARIANT=broken", "."]
+images:
+  - "${_REPO}/victim:good"
+  - "${_REPO}/victim:broken"
