@@ -6,3 +6,4 @@ __pycache__/
 victim/.local/
 evals/results/raw/
 .DS_Store
+investigator/index/
