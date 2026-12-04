@@ -45,15 +45,22 @@ def _call(client: httpx.Client, url: str, method: str, params: dict) -> dict:
 
 
 def investigate_remote(url: str, req: InvestigateRequest, token: str,
-                       blocking: bool = True, timeout_s: float = 240.0
+                       blocking: bool = True, timeout_s: float = 240.0,
+                       extra_headers: dict[str, str] | None = None
                        ) -> tuple[InvestigateResponse, dict]:
-    """Send one request; return (response, task). Raises A2AError if the task failed."""
+    """Send one request; return (response, task). Raises A2AError if the task failed.
+
+    extra_headers: e.g. {"X-Serverless-Authorization": "Bearer <Google ID token>"} when the
+    Investigator runs on Cloud Run with --no-allow-unauthenticated. Cloud Run checks that
+    header and leaves Authorization (our shared bearer token) for the app.
+    """
     params = {"message": {"kind": "message", "role": "user", "messageId": str(uuid.uuid4()),
                           "contextId": req.incident_id,
                           "parts": [{"kind": "data", "data": req.model_dump(mode="json")}]},
               "configuration": {"blocking": blocking,
                                 "acceptedOutputModes": ["application/json"]}}
-    with httpx.Client(timeout=timeout_s, headers={"Authorization": f"Bearer {token}"}) as c:
+    headers = {"Authorization": f"Bearer {token}", **(extra_headers or {})}
+    with httpx.Client(timeout=timeout_s, headers=headers) as c:
         task = _call(c, url, "message/send", params)
         deadline = time.monotonic() + timeout_s
         while task["status"]["state"] not in ("completed", "failed", "canceled", "rejected"):
