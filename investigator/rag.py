@@ -35,7 +35,8 @@ from pydantic import ValidationError
 from investigator.build_index import Index
 from investigator.llm import NimClient
 from investigator.logs_tool import format_for_llm, read_logs, summarize
-from shared.schemas import (Action, Alert, Evidence, EvidenceType, InvestigateRequest,
+from shared.schemas import (ENV_ALLOWLIST, Action, Alert, Evidence, EvidenceType,
+                            InvestigateRequest,
                             InvestigateResponse, RootCause, Service, Signal,
                             SuggestedAction, TokenUsage)
 
@@ -45,7 +46,6 @@ DOCS_PER_ROUND = 3  # whole documents, not chunks
 # Lines that only echo a failure further down the chain.
 _ECHO = re.compile(r"^(Upstream \w+ |GET |POST )")
 _SEV_ORDER = {"CRITICAL": 4, "ERROR": 3, "WARNING": 2, "INFO": 1}
-GOOD_DB_PREFIX = "postgres://db.internal:"
 
 # ---------------------------------------------------------------------------
 # Untrusted-data handling
@@ -149,7 +149,7 @@ Allowed root_cause: {", ".join(r.value for r in RootCause)}
 Allowed root_cause_service: {", ".join(s.value for s in Service)}
 Allowed actions and params:
   rollback_revision {{"to_revision": "<revision name from the revisions list>"}}
-  set_env_var {{"key": "DB_URL", "value": "<value>"}}
+  set_env_var {{"key": "DB_URL" or "STOCK_SOURCE", "value": "<value from the runbook>"}}
   set_memory_limit {{"mib": <128-2048>}}
   restart_service {{}}
   scale_instances {{"min_instances": <0-3>, "max_instances": <1-3>}}
@@ -172,7 +172,13 @@ def _user_prompt(req: InvestigateRequest, revs: str, evidence: str, rnd: int) ->
         "failed_fixes": [f.model_dump(mode="json") for f in req.failed_fixes],
         "rejections": [r.model_dump(mode="json") for r in req.rejections],
     }
-    return (f"Round {rnd} of {req.max_rounds}.\n\n"
+    after_fix = ""
+    if req.previous_fix:
+        after_fix = (f"A FIX WAS ALREADY APPLIED: {req.previous_fix.model_dump_json()}. "
+                     "The alert is still firing. Either that fix was wrong, or it was right "
+                     "and a second fault it was hiding is now visible. Base your answer on "
+                     "errors that are still occurring now, not on errors from before the fix.\n\n")
+    return (f"Round {rnd} of {req.max_rounds}.\n\n{after_fix}"
             f"ALERT\n{envelope('alert', req.alert.model_dump_json())}\n\n"
             f"COMMANDER CONTEXT\n{json.dumps(memory)}\n\n"
             f"REVISIONS SEEN (oldest -> newest)\n{revs}\n\n"
@@ -204,13 +210,23 @@ class Investigator:
                 for d in doc_ids for c in self.index.chunks if c.doc_id == d and c.id not in seen]
 
     def _logs(self, service: str | None, min_severity: str, contains: str | None):
-        groups = summarize(read_logs(service, LOG_WINDOW_MIN, min_severity, contains, limit=1000))
-        return groups
+        return summarize(read_logs(service, self._window_min, min_severity, contains, limit=1000))
+
+    @staticmethod
+    def _window(req: InvestigateRequest) -> float:
+        """Minutes of logs to read: from a minute before the alert started (so
+        the first errors are included), or exactly from the alert when a fix
+        was already applied (so errors the fix cured do not mislead)."""
+        slack = 0 if req.previous_fix else 60
+        age = (datetime.now(timezone.utc) - req.alert.started_at).total_seconds() + slack
+        return max(1.0, min(LOG_WINDOW_MIN, age / 60))
 
     def investigate(self, req: InvestigateRequest) -> tuple[InvestigateResponse, Trace]:
         trace = Trace()
+        self._window_min = self._window(req)
         pool: dict[str, PoolItem] = {}
         log_ids: set[str] = set()      # every log ID retrieved, citable
+        log_service: dict[str, str] = {}  # log ID -> service that wrote it
         log_text: list[str] = []
         seen_chunks: set[str] = set()
 
@@ -250,6 +266,8 @@ class Investigator:
             if groups:
                 for g in groups:
                     log_ids.update(g["ids"])
+                    for i in g["ids"]:
+                        log_service[i] = g["service"]
                     add_flags("log", g["first_id"], g["message"])
                     pool.setdefault(g["first_id"], PoolItem(EvidenceType.log, g["first_id"],
                                                             g["message"][:500]))
@@ -269,10 +287,21 @@ class Investigator:
                                               ("root_cause", "root_cause_service", "confidence",
                                                "enough_evidence", "reasoning", "citations")}})
             conf = _as_float(decision.get("confidence"))
-            if decision.get("enough_evidence") and conf >= STOP_CONFIDENCE:
-                break
             doc_query = (decision.get("next_doc_query") or "").strip()
             log_filter = decision.get("next_log_filter") or None
+            if decision.get("enough_evidence") and conf >= STOP_CONFIDENCE:
+                # Source verification: the service being blamed must have its own
+                # log evidence cited, not just symptoms seen in other services.
+                blamed = decision.get("root_cause_service")
+                own = [c for c in decision.get("citations") or []
+                       if log_service.get(c) == blamed]
+                if own or rnd == req.max_rounds or blamed not in ("frontend", "orders", "inventory"):
+                    break
+                trace.rounds[-1]["forced_continue"] = f"no cited log line from {blamed}"
+                print(f"[verify] blamed {blamed} without its own log evidence; "
+                      f"fetching {blamed} INFO logs", file=sys.stderr)
+                log_filter = {"service": blamed, "min_severity": "INFO", "contains": None}
+                doc_query = ""
 
         resp = self._finalise(req, decision, pool, log_ids, revs, trace, len(trace.rounds))
         return resp, trace
@@ -335,7 +364,7 @@ class Investigator:
             if p.get("to_revision") not in known:
                 problem = f"rollback target {p.get('to_revision')!r} not among {known}"
         elif act.action == Action.set_env_var:
-            if p.get("key") != "DB_URL" or not str(p.get("value", "")).startswith(GOOD_DB_PREFIX):
+            if p.get("value") not in ENV_ALLOWLIST.get(str(p.get("key")), ()):
                 problem = f"set_env_var {p.get('key')}={p.get('value')!r} outside the allowed values"
         elif act.action == Action.set_memory_limit:
             if not (isinstance(p.get("mib"), int) and 128 <= p["mib"] <= 2048):

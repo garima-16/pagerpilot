@@ -75,7 +75,7 @@ class NimClient:
             return r.json()
         raise LLMError(f"{path} still failing after retries ({r.status_code})")
 
-    def chat(self, system: str, user: str, max_tokens: int = 3000,
+    def chat(self, system: str, user: str, max_tokens: int = 8000,
              temperature: float = 0.1) -> str:
         # Reasoning models spend output tokens thinking before they answer, so
         # the budget must cover both; too small a budget returns empty content.
@@ -94,7 +94,7 @@ class NimClient:
                            "(reasoning); raise max_tokens")
         return content
 
-    def chat_json(self, system: str, user: str, max_tokens: int = 3000) -> dict:
+    def chat_json(self, system: str, user: str, max_tokens: int = 8000) -> dict:
         """Chat that must return one JSON object; one repair retry, then fail."""
         text = self.chat(system, user, max_tokens)
         for attempt in range(2):
