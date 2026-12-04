@@ -41,7 +41,10 @@ from shared.schemas import (Action, Alert, Evidence, EvidenceType, InvestigateRe
 
 STOP_CONFIDENCE = 0.7
 LOG_WINDOW_MIN = 15
-DOCS_PER_ROUND = 4
+DOCS_PER_ROUND = 3  # whole documents, not chunks
+# Lines that only echo a failure further down the chain.
+_ECHO = re.compile(r"^(Upstream \w+ |GET |POST )")
+_SEV_ORDER = {"CRITICAL": 4, "ERROR": 3, "WARNING": 2, "INFO": 1}
 GOOD_DB_PREFIX = "postgres://db.internal:"
 
 # ---------------------------------------------------------------------------
@@ -129,6 +132,16 @@ Rules:
   (the deepest service whose errors are not "Upstream ..." errors).
 - Compare revisions: a fault that began with a new revision points at that
   revision or its config; an unchanged revision points at a runtime problem.
+- Classify by the FAILURE MODE in the logs, not by the fact that a revision
+  changed. bad_revision means broken code in the image (ImportError,
+  ModuleNotFoundError, build changed). A new revision whose logs show memory
+  growth and "Memory limit exceeded" is memory_leak; one that exits and
+  restarts repeatedly ("Fatal", many starts) is crash_loop; a DB connection
+  error from a changed db_host is bad_env_var. Match the runbook's Symptoms.
+- Copy fix parameters EXACTLY from the matching runbook's Fix section
+  (e.g. the full DB_URL), and rollback targets from the revisions list.
+- Set enough_evidence true only when a runbook whose Symptoms match the logs
+  is in the evidence; otherwise ask for it with next_doc_query.
 - Cite only IDs shown in square brackets in the evidence.
 - Do not propose any fix listed under failed fixes or rejections.
 
@@ -176,10 +189,19 @@ class Investigator:
         self.index = index or Index.load()
 
     def _docs(self, query: str, seen: set[str]) -> list[PoolItem]:
+        """Top documents for the query, returned WHOLE (every section), so a
+        runbook's Fix section with exact values always comes with its Symptoms."""
         vec = self.client.embed([query], "query")[0] if self.index.embed_model else None
-        hits = self.index.search(query, k=DOCS_PER_ROUND, query_vec=vec, exclude=seen)
+        hits = self.index.search(query, k=12, query_vec=vec, exclude=seen)
+        doc_ids: list[str] = []
+        for c, _ in hits:
+            if c.doc_id not in doc_ids:
+                doc_ids.append(c.doc_id)
+            if len(doc_ids) == DOCS_PER_ROUND:
+                break
         return [PoolItem(EvidenceType.runbook if c.type == "runbook" else EvidenceType.postmortem,
-                         c.id, c.text, c.section) for c, _ in hits]
+                         c.id, c.text, c.section)
+                for d in doc_ids for c in self.index.chunks if c.doc_id == d and c.id not in seen]
 
     def _logs(self, service: str | None, min_severity: str, contains: str | None):
         groups = summarize(read_logs(service, LOG_WINDOW_MIN, min_severity, contains, limit=1000))
@@ -206,11 +228,13 @@ class Investigator:
         revs = revisions_seen()
         revs_text = _format_revisions(revs)
 
-        # Round 1 inputs: all WARNING+ logs, and a query from the loudest messages.
+        # Round 1 inputs: all WARNING+ logs, and a document query built from the
+        # ORIGIN errors. The loudest lines are usually "Upstream ... 502" echoes
+        # on the frontend, which only retrieve generic triage docs.
         groups = self._logs(None, "WARNING", None)
-        loud = sorted(groups, key=lambda g: g["count"], reverse=True)[:3]
-        doc_query = " ".join([req.alert.signal.value, req.alert.service.value,
-                              *[g["message"] for g in loud]])
+        origin = [g for g in groups if not _ECHO.match(g["message"])] or groups
+        origin.sort(key=lambda g: (_SEV_ORDER.get(g["severity"], 0), g["count"]), reverse=True)
+        doc_query = " ".join([req.alert.signal.value, *[g["message"] for g in origin[:3]]])
         log_filter = None
         decision: dict = {}
 

@@ -35,8 +35,10 @@ def load_dotenv(path: Path = REPO_ROOT / ".env") -> None:
 
 load_dotenv()
 
-LLM_MODEL = os.environ.get("PAGERPILOT_LLM_MODEL", "meta/llama-3.3-70b-instruct")
-EMBED_MODEL = os.environ.get("PAGERPILOT_EMBED_MODEL", "nvidia/nv-embedqa-e5-v5")
+# Chosen 2026-12-04 from the models on our key: correct and fastest (3.6 s) on a
+# diagnosis probe, and it ignored an injected instruction. Llama 3.3 70B is retired.
+LLM_MODEL = os.environ.get("PAGERPILOT_LLM_MODEL", "nvidia/nemotron-3.5-super-vl-120b-a12b")
+EMBED_MODEL = os.environ.get("PAGERPILOT_EMBED_MODEL", "nvidia/nemotron-3.5-embed-1b")
 
 
 class LLMError(RuntimeError):
@@ -73,8 +75,10 @@ class NimClient:
             return r.json()
         raise LLMError(f"{path} still failing after retries ({r.status_code})")
 
-    def chat(self, system: str, user: str, max_tokens: int = 900,
+    def chat(self, system: str, user: str, max_tokens: int = 3000,
              temperature: float = 0.1) -> str:
+        # Reasoning models spend output tokens thinking before they answer, so
+        # the budget must cover both; too small a budget returns empty content.
         data = self._post("/chat/completions", {
             "model": self.model, "temperature": temperature, "max_tokens": max_tokens,
             "messages": [{"role": "system", "content": system},
@@ -83,9 +87,14 @@ class NimClient:
         self.usage.input += u.get("prompt_tokens", 0)
         self.usage.output += u.get("completion_tokens", 0)
         self.usage.calls += 1
-        return data["choices"][0]["message"]["content"] or ""
+        choice = data["choices"][0]
+        content = choice["message"].get("content") or ""
+        if not content.strip() and choice.get("finish_reason") == "length":
+            raise LLMError(f"{self.model} used all {max_tokens} tokens before answering "
+                           "(reasoning); raise max_tokens")
+        return content
 
-    def chat_json(self, system: str, user: str, max_tokens: int = 900) -> dict:
+    def chat_json(self, system: str, user: str, max_tokens: int = 3000) -> dict:
         """Chat that must return one JSON object; one repair retry, then fail."""
         text = self.chat(system, user, max_tokens)
         for attempt in range(2):
