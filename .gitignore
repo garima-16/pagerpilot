@@ -5,3 +5,4 @@ __pycache__/
 *.local.json
 victim/.local/
 evals/results/raw/
+.DS_Store
