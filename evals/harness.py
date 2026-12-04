@@ -18,7 +18,8 @@ Drivers:
              file: investigate -> apply the fix directly -> verify -> revise.
              No approval step, no executor guards: it measures diagnosis and
              fix quality, not the safety path.
-  commander  the real system through Anton's Commander (see CommanderDriver).
+  commander  the real system through the Commander (see CommanderDriver):
+             approvals, executor guards, verify/revise and memory included.
 
 Metrics per incident (see evals/report.py for the aggregates):
   resolved, attempts, correct_first_cause, correct_first_action, wrong_actions,
@@ -219,18 +220,110 @@ class StandInDriver:
 
 
 class CommanderDriver:
-    """The real system: POST the alert to the Commander and wait for the outcome.
+    """The real system: alert -> Commander (planner, A2A Investigator, approval,
+    guarded executor, verify/revise, memory) -> outcome.
 
-    Contract to agree with Anton (not built yet):
-      POST {COMMANDER_URL}/alert           with X-Alert-Token and X-Eval-Mode: true
-      GET  {COMMANDER_URL}/incidents/{id}  -> {"state": "resolved|escalated|open",
-                                               "attempts": [...], "tokens": {...}}
-    Approvals go through the eval-mode approver (EVAL_MODE=true on the Commander).
+    Contract (commander/main.py):
+      POST {COMMANDER_URL}/alert           X-Alert-Token, body = shared.schemas.Alert
+      GET  {COMMANDER_URL}/incidents/{id}  {"state": "open|resolved|escalated", "attempts": [...],
+                                            "tokens": {...}, "pending_approval": {...}|null, ...}
+      POST {COMMANDER_URL}/eval/approve    X-Eval-Token; only when the Commander runs with
+                                           EVAL_MODE=true. Same resolve_approval() as a Telegram tap.
+    Ablations are Commander settings, not driver settings: start the Commander with
+    DISABLE_MEMORY=true, MAX_ROUNDS_OVERRIDE=1 or MAX_ATTEMPTS=1 and pass --config full.
+    The Commander's memory persists across passes (Firestore / its local store file);
+    point COMMANDER_STORE_PATH at a fresh file per pass for independent passes.
     """
 
+    def __init__(self, warmup_s: float, timeout_s: float = 900.0):
+        import os
+        self.url = os.environ.get("COMMANDER_URL", "http://127.0.0.1:8095").rstrip("/")
+        self.alert_h = {"X-Alert-Token": os.environ.get("ALERT_TOKEN", "local-alert")}
+        self.eval_h = {"X-Eval-Token": os.environ.get("EVAL_TOKEN", "local-eval")}
+        self.warmup_s = warmup_s
+        self.timeout_s = timeout_s
+
+    def _drive(self, incident_id: str) -> dict:
+        import httpx
+        decided: set[str] = set()
+        deadline = time.time() + self.timeout_s
+        while time.time() < deadline:
+            st = httpx.get(f"{self.url}/incidents/{incident_id}", timeout=15).json()
+            pend = st.get("pending_approval")
+            if pend and pend["action_hash"] not in decided:
+                decided.add(pend["action_hash"])
+                httpx.post(f"{self.url}/eval/approve", json={"incident_id": incident_id},
+                           headers=self.eval_h, timeout=15).raise_for_status()
+            if st.get("state") in ("resolved", "escalated"):
+                return st
+            time.sleep(2)
+        raise TimeoutError(f"{incident_id} still {st.get('phase')} after {self.timeout_s}s")
+
     def run(self, scenario: dict, cfg: Config, memory: Memory) -> dict:
-        raise NotImplementedError("CommanderDriver needs the Commander's incident status "
-                                  "endpoint; agree the contract with Anton first")
+        import httpx
+        if cfg.name != "full":
+            raise ValueError("with --driver commander, set ablations on the Commander "
+                             "(DISABLE_MEMORY / MAX_ROUNDS_OVERRIDE / MAX_ATTEMPTS) and use --config full")
+        p = get_platform()
+        if p.name == "local":
+            for f in LOG_DIR.glob("*.log"):
+                f.write_text("")
+        p.reset_all()
+        time.sleep(1)
+        records: list[FaultRecord] = [inject(f["fault"], f["service"]) for f in scenario["faults"]]
+        users = Traffic(p.url("frontend"), rps=2).start()
+        try:
+            time.sleep(self.warmup_s)
+            m = users.stats()
+            signal, value, threshold = ((Signal.latency_p95_ms, m["latency_p95_ms"], 1500.0)
+                                        if m["error_rate"] <= 0.05 and m["latency_p95_ms"] > 1500
+                                        else (Signal.error_rate, max(m["error_rate"], 0.051), 0.05))
+            alert = {"service": "frontend", "signal": signal.value, "value": value, "threshold": threshold,
+                     "started_at": datetime.now(timezone.utc).isoformat(),
+                     "summary": f"frontend {signal.value} {value} over threshold {threshold}"}
+            r = httpx.post(f"{self.url}/alert", json=alert, headers=self.alert_h, timeout=15)
+            r.raise_for_status()
+            st = self._drive(r.json()["incident_id"])
+        finally:
+            users.stop()
+
+        stage, attempts = 0, []
+        for a in st.get("attempts", []):
+            target = records[min(stage, len(records) - 1)]
+            a = dict(a,
+                     expected_cause=target.expected_root_cause, expected_service=target.expected_root_cause_service,
+                     cause_correct=(a.get("root_cause") == target.expected_root_cause and
+                                    a.get("service") == target.expected_root_cause_service),
+                     action_correct=bool(a.get("action")) and a["action"] in target.accepted_actions
+                                    and a.get("service") == target.service)
+            if a["executed"] and a["action_correct"]:
+                stage += 1
+            attempts.append(a)
+        executed = [a for a in attempts if a.get("executed")]
+        first = attempts[0] if attempts else {}
+        resolved = st.get("state") == "resolved"
+        return {
+            "resolved": resolved,
+            "attempts": len(attempts),
+            "correct_first_cause": bool(first.get("cause_correct")),
+            "correct_first_action": bool(first.get("action_correct")),
+            "actions_taken": len(executed),
+            "wrong_actions": sum(1 for a in executed if not a["action_correct"]),
+            "self_corrected": resolved and len(executed) > 1,
+            "retrieval_rounds": [a["rounds"] for a in attempts if a.get("rounds")],
+            "seconds_to_resolve": (round(st["seconds_to_resolve"] - st.get("approval_wait_s", 0), 1)
+                                   if resolved and st.get("seconds_to_resolve") else None),
+            "approval_wait_s": st.get("approval_wait_s"),
+            "tokens_in": st.get("tokens", {}).get("input", 0),
+            "tokens_out": st.get("tokens", {}).get("output", 0),
+            "memory_hits": st.get("memory_hits", 0),
+            "blocked_actions": sum(1 for a in attempts if a.get("blocked")),
+            "guard_flags": st.get("guard_flags", []),
+            "stages": len(records),
+            "stages_fixed": stage,
+            "detail": attempts,
+            "incident_id": st.get("incident_id"),
+        }
 
 
 # ---------------------------------------------------------------------------
@@ -275,7 +368,8 @@ def main(argv=None) -> int:
 
     configs = [CONFIGS[c.strip()] for c in args.config.split(",")]
     scenarios = load_scenarios(args.scenarios.split(",") if args.scenarios else None)
-    driver = StandInDriver(args.warmup, args.verify) if args.driver == "standin" else CommanderDriver()
+    driver = (StandInDriver(args.warmup, args.verify) if args.driver == "standin"
+              else CommanderDriver(args.warmup))
     RESULTS_DIR.mkdir(exist_ok=True)
     out_path = Path(args.out) if args.out else RESULTS_DIR / (
         f"{datetime.now():%Y%m%d-%H%M}-{'+'.join(c.name for c in configs)}.jsonl")
