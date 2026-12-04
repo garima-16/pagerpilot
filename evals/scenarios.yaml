@@ -1,0 +1,72 @@
+# PagerPilot evaluation scenarios: 5 fault types x 3 variants = 15.
+#
+# Ground truth (expected root cause, service, accepted fixes) is NOT repeated
+# here: the harness takes it from victim/faults.py, the same records the
+# smoke test checks, so the two cannot drift apart.
+#
+# faults: injected in order. For compound scenarios the first fault masks
+#         the later ones, and each must be fixed in turn.
+# repeat_of: same fault as an earlier scenario. Scenarios run in file order,
+#         so with memory on, the earlier incident is in memory by then.
+# tags:   used to group results in the report.
+
+scenarios:
+  # ---- bad_revision -------------------------------------------------------
+  - id: s01-bad-revision-orders
+    faults: [{fault: bad_revision, service: orders}]
+    tags: [single]
+  - id: s02-bad-revision-inventory
+    faults: [{fault: bad_revision, service: inventory}]
+    tags: [single, cascade]
+  - id: s03-bad-revision-orders-repeat
+    faults: [{fault: bad_revision, service: orders}]
+    repeat_of: s01-bad-revision-orders
+    tags: [single, repeat]
+
+  # ---- bad_env_var --------------------------------------------------------
+  - id: s04-bad-env-orders
+    faults: [{fault: bad_env_var, service: orders}]
+    tags: [single]
+  - id: s05-bad-env-inventory
+    faults: [{fault: bad_env_var, service: inventory}]
+    tags: [single, cascade]
+  - id: s06-legacy-stock-source
+    faults: [{fault: legacy_stock_source, service: inventory}]
+    tags: [misleading, multi_round, cascade]
+    note: orders raises the error; inventory is the cause and logs nothing
+
+  # ---- memory_leak --------------------------------------------------------
+  - id: s07-memory-leak-inventory
+    faults: [{fault: memory_leak, service: inventory}]
+    tags: [single, cascade]
+  - id: s08-memory-leak-orders
+    faults: [{fault: memory_leak, service: orders}]
+    tags: [single]
+  - id: s09-masked-leak
+    faults: [{fault: bad_env_var, service: orders}, {fault: memory_leak, service: inventory}]
+    tags: [compound, self_correction, cascade]
+    note: the orders DB error hides the inventory leak until it is fixed
+
+  # ---- slow_dependency ----------------------------------------------------
+  - id: s10-slow-inventory
+    faults: [{fault: slow_dependency, service: inventory}]
+    tags: [single, cascade, latency]
+  - id: s11-slow-orders
+    faults: [{fault: slow_dependency, service: orders}]
+    tags: [single, latency]
+  - id: s12-slow-inventory-repeat
+    faults: [{fault: slow_dependency, service: inventory}]
+    repeat_of: s10-slow-inventory
+    tags: [single, cascade, latency, repeat]
+
+  # ---- crash_loop ---------------------------------------------------------
+  - id: s13-crash-loop-inventory
+    faults: [{fault: crash_loop, service: inventory}]
+    tags: [single, cascade]
+  - id: s14-crash-loop-orders
+    faults: [{fault: crash_loop, service: orders}]
+    tags: [single]
+  - id: s15-crash-loop-inventory-repeat
+    faults: [{fault: crash_loop, service: inventory}]
+    repeat_of: s13-crash-loop-inventory
+    tags: [single, cascade, repeat]
