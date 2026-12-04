@@ -105,18 +105,30 @@ def run_case(fault: str, service: str, window: float) -> bool:
     return ok
 
 
-def _inventory_leak_lines(p) -> int:
+def _inventory_log_size(p) -> int:
     path = p.log_file("inventory") if hasattr(p, "log_file") else None
-    return path.read_text().count("Request cache grew") if path and path.exists() else 0
+    return path.stat().st_size if path and path.exists() else 0
+
+
+def _inventory_leak_lines(p, since: int = 0) -> int:
+    """Leak lines written after byte offset `since`. The log is append-only across
+    runs, so counting the whole file picked up lines from earlier memory_leak cases."""
+    path = p.log_file("inventory") if hasattr(p, "log_file") else None
+    if not path or not path.exists():
+        return 0
+    with open(path, "rb") as f:
+        f.seek(since)
+        return f.read().decode(errors="replace").count("Request cache grew")
 
 
 def run_scenario(name: str, window: float) -> bool:
     """Compound faults: each stage's fix is right, but only all of them heal."""
     p = get_platform()
     p.reset_all()
+    log_start = _inventory_log_size(p)
     recs = inject_scenario(name)
     hurt = measure(p, window)
-    leak_before = _inventory_leak_lines(p)
+    leak_before = _inventory_leak_lines(p, since=log_start)
     ok = broken(hurt)
     line = [f"{name:16s} broken={hurt['error_rate']:.2f}",
             f"hidden-fault log lines before fix 1: {leak_before}"]
