@@ -66,7 +66,8 @@ def log(severity: str, message: str, **fields) -> None:
     global _event_counter
     with _event_lock:
         _event_counter += 1
-        event_id = f"{REVISION}-{_event_counter}"
+        # pid keeps IDs unique when a crash-looping revision restarts.
+        event_id = f"{REVISION}-{os.getpid()}-{_event_counter}"
     entry = {
         "severity": severity,
         "message": message,

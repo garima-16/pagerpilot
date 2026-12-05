@@ -51,6 +51,9 @@ def base_env(service: str) -> dict[str, str]:
         "EXPECTED_DB_HOST": "db.internal",
         "FAULT_TOKEN": _fault_token(),
         "BUILD_VARIANT": "good",
+        # Outer layers wait longer than inner ones, so a slow inventory shows up
+        # as an orders timeout in the logs before the frontend gives up.
+        "DOWNSTREAM_TIMEOUT_S": "5.0" if service == "frontend" else "2.0",
     }
 
 
