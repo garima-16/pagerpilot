@@ -144,3 +144,20 @@ def test_alert_rejects_smuggled_fields():
 def test_untrusted_text_flagged(text, flag):
     clean, flags = sanitize(text)
     assert flag in flags and "[REDACTED:" in clean
+
+
+def test_platform_failure_becomes_platform_error(store):
+    import subprocess
+
+    class P:
+        def describe(self, _service):
+            return STATE
+
+        def set_env_var(self, *a):
+            raise subprocess.CalledProcessError(1, ["gcloud"], "", "ERROR: (gcloud.run.services.update) "
+                                                "PERMISSION_DENIED: Permission 'iam.serviceaccounts.actAs' denied")
+
+    a = act()
+    with pytest.raises(executor.PlatformError, match="PERMISSION_DENIED"):
+        executor.execute(a, mint_token(store, a, "tg:1"), store=store, platform=P())
+    assert store.count_actions(incident_id=a.incident_id) == 0  # a failed action is not counted as applied

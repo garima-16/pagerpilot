@@ -261,8 +261,11 @@ class GcpPlatform:
 
     def _gcloud(self, *args: str, capture: bool = False) -> str:
         cmd = ["gcloud", *args, "--project", self.project, "--region", self.region, "--quiet"]
-        out = subprocess.run(cmd, check=True, text=True,
-                             capture_output=capture)
+        # Always capture, so a failure carries gcloud's own reason (e.g. PERMISSION_DENIED)
+        # in the exception instead of only in the container log.
+        out = subprocess.run(cmd, text=True, capture_output=True)
+        if out.returncode != 0:
+            raise subprocess.CalledProcessError(out.returncode, cmd, out.stdout, out.stderr)
         return out.stdout if capture else ""
 
     def url(self, service: str) -> str:
