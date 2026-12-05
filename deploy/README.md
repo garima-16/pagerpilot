@@ -5,6 +5,7 @@ Project `pagerpilot-csci599`, region `us-central1`.
 ```bash
 deploy/gcp.sh                 # everything; safe to re-run
 deploy/gcp.sh investigator    # rebuild and redeploy only the Investigator
+deploy/gcp.sh secrets         # sync secrets from .env and grant access
 python -m deploy.cloud_check  # break pp-orders, ask the cloud Investigator, reset
 ```
 
@@ -36,9 +37,10 @@ Two credentials, in two headers:
 
 ## For the Commander (Anton)
 
-`gcp.sh` already made `commander-sa`. It can read these secrets:
-`INVESTIGATOR_TOKEN`, `TELEGRAM_BOT_TOKEN`, `TELEGRAM_WEBHOOK_SECRET`,
-`APPROVAL_HMAC_SECRET`, `ALERT_TOKEN`, `NVIDIA_API_KEY`. It also has
+`gcp.sh` already made `commander-sa`. It can read these secrets (use these
+exact names): `NVIDIA_API_KEY`, `INVESTIGATOR_TOKEN`, `TELEGRAM_BOT_TOKEN`,
+`TELEGRAM_WEBHOOK_SECRET`, `APPROVAL_HMAC_SECRET`, `ALERT_TOKEN`,
+`FAULT_TOKEN` (the value the pp-* services run with) and `EVAL_TOKEN`. It also has
 `run.invoker` on `pp-investigator`. Still to add when deploying the Commander:
 `roles/run.developer` on the three `pp-*` services, `iam.serviceAccountUser`
 on `victim-sa`, and `roles/datastore.user` if memory uses Firestore.

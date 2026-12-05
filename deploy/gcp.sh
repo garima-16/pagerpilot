@@ -3,6 +3,7 @@
 #
 #   deploy/gcp.sh            # everything (safe to re-run; each step skips what exists)
 #   deploy/gcp.sh investigator   # only rebuild and redeploy the Investigator
+#   deploy/gcp.sh secrets        # only sync secrets from .env and grant access
 #
 # Needs: gcloud signed in as a project owner, and pagerpilot/.env holding
 # NVIDIA_API_KEY and the Telegram values. Secrets go to Secret Manager; they
@@ -57,6 +58,29 @@ grant_secret() {  # grant_secret SECRET SA
     --role roles/secretmanager.secretAccessor >/dev/null
 }
 
+sync_secrets() {
+  step "Secrets -> Secret Manager"
+  ensure_env INVESTIGATOR_TOKEN
+  ensure_env FAULT_TOKEN
+  ensure_env ALERT_TOKEN
+  ensure_env EVAL_TOKEN
+  for s in $SECRETS; do put_secret "$s"; done
+  grant_secret NVIDIA_API_KEY "$INV_SA"
+  grant_secret INVESTIGATOR_TOKEN "$INV_SA"
+  # The Commander reads all of them. FAULT_TOKEN must equal the value the pp-*
+  # services run with: its fixes redeploy them through victim/infra.py.
+  for s in $SECRETS; do
+    g secrets describe "$s" >/dev/null 2>&1 && grant_secret "$s" "$CMD_SA"
+  done
+}
+
+SECRETS="NVIDIA_API_KEY INVESTIGATOR_TOKEN TELEGRAM_BOT_TOKEN TELEGRAM_WEBHOOK_SECRET APPROVAL_HMAC_SECRET ALERT_TOKEN FAULT_TOKEN EVAL_TOKEN"
+
+if [ "$ONLY" = secrets ]; then
+  sync_secrets
+  exit 0
+fi
+
 if [ "$ONLY" = all ]; then
   step "Artifact Registry repository"
   g artifacts repositories describe pagerpilot --location "$REGION" >/dev/null 2>&1 \
@@ -73,20 +97,7 @@ if [ "$ONLY" = all ]; then
       --role "$role" --condition=None >/dev/null
   done
 
-  step "Secrets -> Secret Manager"
-  ensure_env INVESTIGATOR_TOKEN
-  ensure_env FAULT_TOKEN
-  ensure_env ALERT_TOKEN
-  for s in NVIDIA_API_KEY INVESTIGATOR_TOKEN TELEGRAM_BOT_TOKEN TELEGRAM_WEBHOOK_SECRET \
-           APPROVAL_HMAC_SECRET ALERT_TOKEN; do
-    put_secret "$s"
-  done
-  grant_secret NVIDIA_API_KEY "$INV_SA"
-  grant_secret INVESTIGATOR_TOKEN "$INV_SA"
-  for s in NVIDIA_API_KEY INVESTIGATOR_TOKEN TELEGRAM_BOT_TOKEN TELEGRAM_WEBHOOK_SECRET \
-           APPROVAL_HMAC_SECRET ALERT_TOKEN; do
-    g secrets describe "$s" >/dev/null 2>&1 && grant_secret "$s" "$CMD_SA"
-  done
+  sync_secrets
 
   step "Demo service images (good + broken)"
   g builds submit "$ROOT/victim" --config "$ROOT/victim/cloudbuild.yaml" \
