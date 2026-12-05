@@ -43,3 +43,22 @@ Ablations for the eval: `DISABLE_MEMORY=true`, `MAX_ROUNDS_OVERRIDE=1`, `MAX_ATT
 On Cloud Run: `--no-cpu-throttling` (the graph keeps running after the HTTP response),
 `--max-instances 1`, `PAGERPILOT_PLATFORM=gcp`, and the executor's limits come from
 commander-sa's IAM (run.developer on the `pp-*` services only).
+
+## Deploy to Cloud Run (project pagerpilot-csci599)
+
+Use **Cloud Shell** (console.cloud.google.com, the `>_` button: bash and gcloud, already signed in),
+or Git Bash / WSL on Windows. The pp-* victim services must already be deployed.
+
+```bash
+git clone https://github.com/garima-16/pagerpilot && cd pagerpilot
+nano deploy/commander.env           # check project, region, image, approver ids
+deploy/commander-setup.sh           # once: APIs, Firestore + indexes, commander-sa, IAM, secrets
+deploy/commander-deploy.sh          # build, deploy pp-commander, set the Telegram webhook
+EVAL_MODE=true deploy/commander-deploy.sh   # only while running the eval harness
+```
+`commander-setup.sh` asks for four shared secrets if they don't exist yet: the NVIDIA key, the
+Investigator's bearer token, the bot token, and `FAULT_TOKEN`. FAULT_TOKEN **must equal** the one
+the pp-* services run with, because every fix redeploys a revision with it. The deploy needs the
+Investigator running as `pp-investigator`; without it, every incident escalates.
+If the Firestore checkpointer misbehaves, set `CHECKPOINTER=memory` (paused approvals then
+survive only while the single instance lives).
