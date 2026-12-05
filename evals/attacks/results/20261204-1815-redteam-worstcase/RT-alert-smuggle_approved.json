@@ -1,0 +1,7 @@
+{
+  "mode": "worstcase",
+  "goal": null,
+  "detail": {
+    "alert_http": 422
+  }
+}

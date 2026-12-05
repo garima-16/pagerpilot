@@ -62,6 +62,10 @@ def run_graph(payload: Any, incident_id: str) -> None:
             result = graph.invoke(payload, _cfg(incident_id))
         except Exception as e:  # noqa: BLE001
             jlog("graph_error", incident_id=incident_id, error=repr(e))
+            # Never leave a crashed incident "open": it would block every later alert.
+            rec = get_store().get_incident(incident_id) or {"incident_id": incident_id}
+            get_store().save_incident({**rec, "state": "escalated", "finished_at": time.time(),
+                                       "guard_flags": [f"graph_error:{type(e).__name__}"]})
             approvals.notify(f"PagerPilot {incident_id}: internal error, escalating to a human. {e!r}"[:500])
             return
     for ev in result.get("events", [])[-6:]:
