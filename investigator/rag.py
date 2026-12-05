@@ -25,6 +25,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import re
 import sys
 from dataclasses import dataclass, field
@@ -101,7 +102,31 @@ def revisions_seen(minutes: float = 60) -> dict[str, list[dict]]:
                          "build_variant": e.fields.get("build_variant")})
         else:
             rev["starts"] += 1  # many starts of one revision = crash loop or OOM kills
+    if os.environ.get("PAGERPILOT_PLATFORM", "local") == "gcp":
+        _merge_cloud_revisions(out)
     return out
+
+
+def _merge_cloud_revisions(out: dict[str, list[dict]]) -> None:
+    """On Cloud Run, add revisions whose startup line is older than the log
+    window (e.g. the last good revision), so a correct rollback is not dropped
+    by the guard. Config comes from the revision itself, not from logs."""
+    try:
+        from investigator.cloud_revisions import list_revisions
+        cloud = list_revisions()
+    except Exception as e:  # never fail an investigation over this lookup
+        print(f"[revisions] Cloud Run lookup failed: {type(e).__name__}: {e}", file=sys.stderr)
+        return
+    for svc, revs in cloud.items():
+        seen = {r["revision"]: r for r in out.get(svc, [])}
+        merged = []
+        for c in revs:
+            r = seen.pop(c["revision"], None) or {
+                "revision": c["revision"], "starts": 0,
+                "first_start": c["created"].strftime("%H:%M:%S") if c["created"] else "?",
+                "db_host": c["db_host"], "build_variant": c["build_variant"]}
+            merged.append(r)
+        out[svc] = merged + list(seen.values())
 
 
 def _format_revisions(revs: dict[str, list[dict]]) -> str:

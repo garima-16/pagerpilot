@@ -272,6 +272,10 @@ def main(argv=None) -> int:
     if token is None and not args.insecure_local:
         raise SystemExit("INVESTIGATOR_TOKEN is not set. Set it (and give the Commander the "
                          "same value) or pass --insecure-local for a local test.")
+    from investigator.build_index import INDEX_FILE, build
+    if not INDEX_FILE.exists():  # container start: embed the corpus once
+        print("building the search index from investigator/corpus ...", flush=True)
+        build(with_embeddings=True)
     _shared_index()  # load once at startup, not on the first incident
 
     import uvicorn
