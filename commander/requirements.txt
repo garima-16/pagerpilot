@@ -1,0 +1,11 @@
+# Commander (Anton). Pins match victim/requirements.txt where they overlap.
+fastapi==0.165.1
+uvicorn==0.55.0
+httpx==0.29.0
+opentelemetry-api==1.45.3  # 1.46.0 breaks fastapi 0.165 telemetry (get_logger signature)
+pydantic==2.13.5
+langgraph==1.2.25
+langgraph-checkpoint==4.3.2
+langgraph-checkpoint-firestore>=0.4   # FirestoreSaver (MIT); only with CHECKPOINTER=firestore
+google-cloud-firestore==2.34.1
+google-auth==2.63.2

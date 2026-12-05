@@ -7,3 +7,4 @@ victim/.local/
 evals/results/raw/
 .DS_Store
 investigator/index/
+commander/.local/
