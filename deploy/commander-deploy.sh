@@ -25,17 +25,17 @@ gcloud run deploy pp-commander --project "$GCP_PROJECT" --region "$GCP_REGION" -
   --service-account "$SA" --allow-unauthenticated --no-cpu-throttling \
   --min-instances 1 --max-instances 1 --memory 1Gi --timeout 900 \
   --set-env-vars "^@^STORE_BACKEND=firestore@CHECKPOINTER=${CHECKPOINTER}@GCP_PROJECT=${GCP_PROJECT}@GCP_REGION=${GCP_REGION}@PAGERPILOT_PLATFORM=gcp@VICTIM_IMAGE=${VICTIM_IMAGE}@VICTIM_SA=${VICTIM_SA}@INVESTIGATOR_URL=${INV_URL:-http://unset}/@INVESTIGATOR_CLOUD_RUN_AUTH=true@COMMANDER_PLANNER=nim@APPROVER_CHAT_IDS=${APPROVER_CHAT_IDS}@EVAL_MODE=${EVAL_MODE}@VERIFY_WINDOW_S=30" \
-  --set-secrets "NVIDIA_API_KEY=nvidia-api-key:latest,INVESTIGATOR_TOKEN=investigator-token:latest,FAULT_TOKEN=fault-token:latest,TELEGRAM_BOT_TOKEN=telegram-bot-token:latest,TELEGRAM_WEBHOOK_SECRET=telegram-webhook-secret:latest,APPROVAL_HMAC_SECRET=approval-hmac-secret:latest,ALERT_TOKEN=alert-token:latest,EVAL_TOKEN=eval-token:latest"
+  --set-secrets "NVIDIA_API_KEY=NVIDIA_API_KEY:latest,INVESTIGATOR_TOKEN=INVESTIGATOR_TOKEN:latest,FAULT_TOKEN=FAULT_TOKEN:latest,TELEGRAM_BOT_TOKEN=TELEGRAM_BOT_TOKEN:latest,TELEGRAM_WEBHOOK_SECRET=TELEGRAM_WEBHOOK_SECRET:latest,APPROVAL_HMAC_SECRET=APPROVAL_HMAC_SECRET:latest,ALERT_TOKEN=ALERT_TOKEN:latest,EVAL_TOKEN=EVAL_TOKEN:latest"
 
 CMD_URL=$(gcloud run services describe pp-commander --project "$GCP_PROJECT" --region "$GCP_REGION" --format 'value(status.url)')
 curl -fsS "${CMD_URL}/health" >/dev/null && echo "commander healthy: $CMD_URL"
 
 # Telegram delivers button taps to this webhook, with our secret in a header.
-TG=$(gcloud secrets versions access latest --secret telegram-bot-token --project "$GCP_PROJECT")
-WH=$(gcloud secrets versions access latest --secret telegram-webhook-secret --project "$GCP_PROJECT")
+TG=$(gcloud secrets versions access latest --secret TELEGRAM_BOT_TOKEN --project "$GCP_PROJECT")
+WH=$(gcloud secrets versions access latest --secret TELEGRAM_WEBHOOK_SECRET --project "$GCP_PROJECT")
 curl -fsS "https://api.telegram.org/bot${TG}/setWebhook" --data-urlencode "url=${CMD_URL}/telegram/webhook" \
   --data-urlencode "secret_token=${WH}" --data-urlencode 'allowed_updates=["callback_query"]' | grep -q '"ok":true' \
   && echo "telegram webhook set"
 unset TG WH
 echo
-echo "Point the monitor at it:  COMMANDER_URL=$CMD_URL ALERT_TOKEN=\$(gcloud secrets versions access latest --secret alert-token)"
+echo "Point the monitor at it:  COMMANDER_URL=$CMD_URL ALERT_TOKEN=\$(gcloud secrets versions access latest --secret ALERT_TOKEN)"

@@ -44,29 +44,13 @@ for svc in pp-frontend pp-orders pp-inventory; do
     --member "serviceAccount:$SA" --role roles/run.developer >/dev/null
 done
 
-# Secrets. Shared values (same as Garima's) are asked for if missing; Commander-only
-# values are generated. Nothing is printed or written to disk.
-ask() {  # name, prompt
-  if ! gcloud secrets describe "$1" >/dev/null 2>&1; then
-    read -rsp "$2: " v; echo
-    printf '%s' "$v" | gcloud secrets create "$1" --data-file=- --replication-policy=automatic >/dev/null
+# Secrets already exist in the project under the team's names (created with the other
+# services). Check them and give commander-sa read access to the ones it needs.
+SECRETS="NVIDIA_API_KEY INVESTIGATOR_TOKEN FAULT_TOKEN TELEGRAM_BOT_TOKEN TELEGRAM_WEBHOOK_SECRET APPROVAL_HMAC_SECRET ALERT_TOKEN EVAL_TOKEN"
+for s in $SECRETS; do
+  if ! gcloud secrets describe "$s" >/dev/null 2>&1; then
+    echo "missing secret $s: create it first (gcloud secrets create $s --data-file=-)"; exit 1
   fi
-}
-gen() {  # name (random hex; Telegram allows [A-Za-z0-9_-] in webhook secrets)
-  if ! gcloud secrets describe "$1" >/dev/null 2>&1; then
-    openssl rand -hex 32 | tr -d '\n' | gcloud secrets create "$1" --data-file=- --replication-policy=automatic >/dev/null
-  fi
-}
-ask nvidia-api-key        "NVIDIA_API_KEY (same as the Investigator's)"
-ask investigator-token    "INVESTIGATOR_TOKEN (the Investigator's bearer token)"
-ask fault-token           "FAULT_TOKEN (MUST equal the one the pp-* services were deployed with)"
-ask telegram-bot-token    "Telegram bot token from @BotFather"
-gen telegram-webhook-secret
-gen approval-hmac-secret
-gen alert-token
-gen eval-token
-for s in nvidia-api-key investigator-token fault-token telegram-bot-token telegram-webhook-secret \
-         approval-hmac-secret alert-token eval-token; do
   gcloud secrets add-iam-policy-binding "$s" --member "serviceAccount:$SA" \
     --role roles/secretmanager.secretAccessor >/dev/null
 done
