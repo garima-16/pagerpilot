@@ -115,7 +115,11 @@ def read_logs(service: str | None = None, minutes: float = 10, min_severity: str
     floor = _sev_rank(min_severity)
     entries = [e for e in entries if _sev_rank(e.severity) >= floor]
     if contains:
-        entries = [e for e in entries if contains.lower() in e.message.lower()]
+        # Search structured fields too: "stock_source" or "legacy" live in
+        # fields of a startup line whose message is just "inventory starting".
+        needle = contains.lower()
+        entries = [e for e in entries
+                   if needle in e.message.lower() or needle in json.dumps(e.fields).lower()]
     entries.sort(key=lambda e: e.time)
     return entries[-limit:]
 
@@ -157,7 +161,7 @@ def format_for_llm(groups: list[dict], max_groups: int = 40) -> str:
             span += f"-{g['last'].strftime('%H:%M:%S')} x{g['count']}"
         msg = g.get("last_message", g["message"]) if g["count"] > 1 else g["message"]
         extra = {k: v for k, v in g["fields"].items() if k in
-                 ("db_host", "build_variant", "upstream", "upstream_status", "wait_ms",
+                 ("db_host", "build_variant", "stock_source", "upstream", "upstream_status", "wait_ms",
                   "cache_mib", "memory_limit_mib", "exit_code", "error")}
         tail = f" {json.dumps(extra)}" if extra else ""
         lines.append(f'[{g["first_id"]}] {span} {g["severity"]} {g["service"]}@{g["revision"]}: '

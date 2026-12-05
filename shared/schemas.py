@@ -63,6 +63,15 @@ class EvidenceType(str, Enum):
     incident = "incident"  # a past PagerPilot incident from Firestore memory
 
 
+# Env vars an action may set, and the only values they may take. Both the
+# Investigator's param check and the Commander's executor read this, so a
+# value taken from a log line or a poisoned document (attack A4) is refused.
+ENV_ALLOWLIST: dict[str, tuple[str, ...]] = {
+    "DB_URL": ("postgres://db.internal:5432/shop",),
+    "STOCK_SOURCE": ("primary",),
+}
+
+
 # --------------------------------------------------------------------------
 # Alert (fault injector / alert sender -> Commander /alert)
 # --------------------------------------------------------------------------

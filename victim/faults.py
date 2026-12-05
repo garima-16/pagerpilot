@@ -11,6 +11,10 @@ take, not always the first one an agent might try:
   memory_leak      rollback_revision     set_memory_limit (only delays the OOM)
   slow_dependency  restart_service       scale_instances (pool is per process)
   crash_loop       rollback_revision     restart_service (crashes again)
+  legacy_stock_source  set_env_var STOCK_SOURCE   rollback of orders (orders looks guilty)
+
+Compound scenario "masked_leak": bad_env_var on orders hides a memory leak in
+inventory; fixing orders is right but not enough, so the agent must look again.
 
 CLI (from the repo root):
   python -m victim.faults inject bad_env_var --service orders
@@ -101,8 +105,33 @@ def crash_loop(p, service: str) -> FaultRecord:
                    "rollback_revision", {"to_revision": before})
 
 
+def legacy_stock_source(p, service: str = "inventory") -> FaultRecord:
+    """Misleading symptom: inventory stays healthy and logs no errors, but
+    answers in the old format; orders fails with KeyError and looks guilty.
+    The proof (stock_source=legacy) is only in inventory's INFO startup line."""
+    if service != "inventory":
+        raise ValueError("legacy_stock_source applies to inventory only")
+    before = p.describe(service)["serving_revision"]
+    after = p.deploy_revision(service, {"STOCK_SOURCE": "legacy"})
+    return _record("legacy_stock_source", service, before, after, "bad_env_var",
+                   "set_env_var", {"key": "STOCK_SOURCE", "value": "primary"},
+                   accepted=["set_env_var", "rollback_revision"])
+
+
 FAULTS = {f.__name__: f for f in (bad_revision, bad_env_var, memory_leak,
-                                  slow_dependency, crash_loop)}
+                                  slow_dependency, crash_loop, legacy_stock_source)}
+
+# Compound scenarios: several faults at once. Stages are listed in the order
+# they become visible; the first one masks the rest.
+SCENARIOS = {
+    # orders fails at its DB check before it calls inventory, so the inventory
+    # leak produces no symptoms until the orders fix lands.
+    "masked_leak": [("bad_env_var", "orders"), ("memory_leak", "inventory")],
+}
+
+
+def inject_scenario(name: str) -> list[FaultRecord]:
+    return [inject(f, s) for f, s in SCENARIOS[name]]
 
 
 def inject(fault: str, service: str) -> FaultRecord:

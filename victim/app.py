@@ -45,6 +45,9 @@ EXPECTED_DB_HOST = os.environ.get("EXPECTED_DB_HOST", "db.internal")
 LEAK_MB = int(os.environ.get("LEAK_MB_PER_REQUEST", "0"))
 CRASH_AFTER_S = float(os.environ.get("CRASH_AFTER_S", "0"))
 FAULT_TOKEN = os.environ.get("FAULT_TOKEN", "")
+# "legacy" serves stock in the old response format ({"qty": n}); inventory
+# itself stays healthy, but orders breaks parsing it (misleading-symptom fault).
+STOCK_SOURCE = os.environ.get("STOCK_SOURCE", "primary")
 DOWNSTREAM_TIMEOUT_S = float(os.environ.get("DOWNSTREAM_TIMEOUT_S", "2.0"))
 # Cloud Run kills an instance that exceeds its memory limit. Locally nothing
 # does, so the local platform sets EMULATE_OOM=1 and we exit the same way.
@@ -184,7 +187,8 @@ STOCK = {"SKU-100": 14, "SKU-101": 230, "SKU-200": 0, "SKU-201": 41, "SKU-300": 
 @app.on_event("startup")
 def _startup() -> None:
     log("INFO", f"{SERVICE} starting", build_variant=BUILD_VARIANT,
-        downstream=DOWNSTREAM or None, db_host=urlparse(DB_URL).hostname)
+        downstream=DOWNSTREAM or None, db_host=urlparse(DB_URL).hostname,
+        **({"stock_source": STOCK_SOURCE} if SERVICE == "inventory" else {}))
     if CRASH_AFTER_S > 0:
         threading.Thread(target=_crash_later, daemon=True).start()
 
@@ -308,6 +312,8 @@ def inventory_stock(sku: str):
         importlib.import_module("stock_cache_v2")
     if sku not in STOCK:
         raise HTTPException(404, "unknown sku")
+    if STOCK_SOURCE == "legacy":
+        return {"sku": sku, "qty": STOCK[sku], "source": "legacy-v1"}
     return {"sku": sku, "quantity": STOCK[sku]}
 
 
