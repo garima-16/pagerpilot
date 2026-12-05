@@ -289,6 +289,8 @@ async def frontend_search(q: str = ""):
 async def orders_search(q: str = ""):
     if SERVICE != "orders":
         raise HTTPException(404)
+    _leak()
+    _pool_delay()
     _db_check()
     if BUILD_VARIANT == "broken":
         # The broken build ships code that imports a module that was never packaged.
