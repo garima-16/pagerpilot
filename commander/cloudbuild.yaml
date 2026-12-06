@@ -1,0 +1,6 @@
+# Builds the Commander image from the repo root (no local Docker needed):
+#   gcloud builds submit . --config commander/cloudbuild.yaml --substitutions=_IMAGE=REGION-docker.pkg.dev/PROJECT/pagerpilot/commander:TAG
+steps:
+  - name: gcr.io/cloud-builders/docker
+    args: ["build", "-f", "commander/Dockerfile", "-t", "${_IMAGE}", "."]
+images: ["${_IMAGE}"]
