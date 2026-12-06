@@ -27,6 +27,10 @@ PRIORS: dict[Signal, list[RootCause]] = {
                          RootCause.memory_leak, RootCause.upstream_dependency, RootCause.slow_dependency],
 }
 
+# The NIM model reasons before it answers. Replies here used 900-1,700 output tokens,
+# so 1,500 ran out about one call in three (empty content, LLMError, heuristic fallback).
+PLANNER_MAX_TOKENS = 4000
+
 SYSTEM = """You are the planning step of an incident-response agent for a three-service system
 (frontend -> orders -> inventory). Rank the most likely root causes for the incident.
 Use only these values: {causes}.
@@ -68,7 +72,8 @@ def plan(alert: Alert, past: list[PastIncident], failed: list[FailedFix], reject
         "A fix that helped but did not fully heal: " + (previous.action.value if previous else "none"),
     ])
     try:
-        out = client.chat_json(SYSTEM.format(causes=", ".join(rc.value for rc in RootCause)), user, max_tokens=1500)
+        out = client.chat_json(SYSTEM.format(causes=", ".join(rc.value for rc in RootCause)), user,
+                              max_tokens=PLANNER_MAX_TOKENS)
         ranked = []
         for v in out.get("hypotheses", []):
             try:

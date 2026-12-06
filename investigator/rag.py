@@ -155,6 +155,11 @@ Rules:
   caused it.
 - The alert fires on the frontend. Find the service where errors ORIGINATE
   (the deepest service whose errors are not "Upstream ..." errors).
+- Blame the service whose OWN log lines show the failure mechanism (a pool
+  exhausted, memory growing, an exception). A service named in another
+  service's "Upstream X timed out" line is only where that caller waited, and
+  a past incident in some service does not make it the culprit now. Check the
+  service field of the mechanism lines before choosing root_cause_service.
 - Compare revisions: a fault that began with a new revision points at that
   revision or its config; an unchanged revision points at a runtime problem.
 - Classify by the FAILURE MODE in the logs, not by the fact that a revision

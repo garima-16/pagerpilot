@@ -103,7 +103,23 @@ METRICS = [
 ]
 
 
-def render(rows: list[dict]) -> str:
+def infra_error(r: dict) -> bool:
+    """The run never got a diagnosis (network, API outage): not a measurement."""
+    return bool(r.get("error")) and not r.get("attempts")
+
+
+def latest(rows: list[dict]) -> list[dict]:
+    """One row per (config, rep, scenario): a later file or line replaces an
+    earlier one, so a rerun of a pass replaces its infrastructure errors."""
+    by: dict[tuple, dict] = {}
+    for r in rows:
+        by[(r["config"], r["rep"], r["scenario"])] = r
+    return list(by.values())
+
+
+def render(all_rows: list[dict]) -> str:
+    errs = [r for r in all_rows if infra_error(r)]
+    rows = [r for r in all_rows if not infra_error(r)]
     configs = sorted({r["config"] for r in rows}, key=lambda c: (c != "full", c))
     runs = {c: defaultdict(list) for c in configs}
     for r in rows:
@@ -117,6 +133,7 @@ def render(rows: list[dict]) -> str:
            f"- Model: {', '.join(models)}",
            f"- Incidents: {len(rows)}; runs per config: "
            + ", ".join(f"{c} n={len(runs[c])}" for c in configs),
+           f"- Not measured (infrastructure errors, excluded): {len(errs)}",
            "- Values are mean ± standard deviation across runs.", "",
            "| Metric | " + " | ".join(configs) + " |",
            "|---|" + "---|" * len(configs)]
@@ -149,9 +166,8 @@ def render(rows: list[dict]) -> str:
                    f"{st.mean(rnd):.1f} | " if rnd else f"| {sc} | {c} | {res}/{len(rs)} | {att:.1f} | n/a | ")
         out[-1] += f"{st.mean(t):.0f} |" if t else "n/a |"
 
-    errs = [r for r in rows if r.get("error")]
     if errs:
-        out += ["", "## Errors", ""] + [f"- {r['config']} rep{r['rep']} {r['scenario']}: {r['error'][:160]}"
+        out += ["", "## Not measured (infrastructure errors)", ""] + [f"- {r['config']} rep{r['rep']} {r['scenario']}: {r['error'][:160]}"
                                         for r in errs]
     return "\n".join(out) + "\n"
 
@@ -162,7 +178,7 @@ def main(argv=None) -> int:
         print(__doc__)
         return 2
     rows = [json.loads(l) for p in paths for l in p.read_text().splitlines() if l.strip()]
-    md = render(rows)
+    md = render(latest(rows))
     out = paths[0].with_suffix(".md")
     out.write_text(md)
     print(md)

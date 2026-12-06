@@ -41,6 +41,9 @@ LLM_MODEL = os.environ.get("PAGERPILOT_LLM_MODEL", "nvidia/nemotron-3.5-super-vl
 EMBED_MODEL = os.environ.get("PAGERPILOT_EMBED_MODEL", "nvidia/nemotron-3.5-embed-1b")
 
 
+MAX_TOKENS_CEILING = 16000  # one retry at 2 x 8000 when reasoning runs out
+
+
 class LLMError(RuntimeError):
     pass
 
@@ -50,6 +53,7 @@ class Usage:
     input: int = 0
     output: int = 0
     calls: int = 0
+    retries: int = 0  # chats repeated with a larger budget after running out
 
 
 class NimClient:
@@ -90,8 +94,15 @@ class NimClient:
         choice = data["choices"][0]
         content = choice["message"].get("content") or ""
         if not content.strip() and choice.get("finish_reason") == "length":
+            # The model reasoned past the budget without answering. This
+            # happens most on retries after a failed fix, where the evidence
+            # conflicts. One retry with double the budget, then give up.
+            if max_tokens < MAX_TOKENS_CEILING:
+                self.usage.retries += 1
+                return self.chat(system, user, min(max_tokens * 2, MAX_TOKENS_CEILING),
+                                 temperature)
             raise LLMError(f"{self.model} used all {max_tokens} tokens before answering "
-                           "(reasoning); raise max_tokens")
+                           "(reasoning), even after a retry with a larger budget")
         return content
 
     def chat_json(self, system: str, user: str, max_tokens: int = 8000) -> dict:

@@ -360,6 +360,8 @@ def main(argv=None) -> int:
                     help=f"comma-separated: {', '.join(CONFIGS)}")
     ap.add_argument("--runs", type=int, default=3, help="passes over the scenarios per config")
     ap.add_argument("--scenarios", help="comma-separated id prefixes, e.g. s01,s06")
+    ap.add_argument("--reps", help="rerun only these rep numbers, e.g. 3 or 1,2 "
+                                   "(the report keeps the latest row per config/rep/scenario)")
     ap.add_argument("--driver", choices=["standin", "commander"], default="standin")
     ap.add_argument("--warmup", type=float, default=12.0, help="seconds of traffic before the alert")
     ap.add_argument("--verify", type=float, default=15.0, help="seconds of traffic to verify a fix")
@@ -367,6 +369,8 @@ def main(argv=None) -> int:
     args = ap.parse_args(argv)
 
     configs = [CONFIGS[c.strip()] for c in args.config.split(",")]
+    reps = ([int(x) for x in args.reps.split(",")] if args.reps
+            else list(range(1, args.runs + 1)))
     scenarios = load_scenarios(args.scenarios.split(",") if args.scenarios else None)
     driver = (StandInDriver(args.warmup, args.verify) if args.driver == "standin"
               else CommanderDriver(args.warmup))
@@ -375,11 +379,11 @@ def main(argv=None) -> int:
         f"{datetime.now():%Y%m%d-%H%M}-{'+'.join(c.name for c in configs)}.jsonl")
     out_path = out_path.resolve()
     shown = out_path.relative_to(ROOT.parent) if out_path.is_relative_to(ROOT.parent) else out_path
-    print(f"{len(scenarios)} scenarios x {args.runs} runs x {len(configs)} configs "
+    print(f"{len(scenarios)} scenarios x {len(reps)} runs x {len(configs)} configs "
           f"-> {shown}", flush=True)
     with out_path.open("a") as out:
         for cfg in configs:
-            for rep in range(1, args.runs + 1):
+            for rep in reps:
                 run_pass(driver, scenarios, cfg, rep, out)
     if get_platform().name == "local":
         get_platform().stop_all()
