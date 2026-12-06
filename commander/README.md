@@ -16,7 +16,7 @@ load_memory -> plan -> investigate (A2A) -> propose -> approve (interrupt) -> ex
 | `executor.py` | The only code that changes the system. Typed actions, live-state param checks (`ENV_ALLOWLIST`, real revisions, bounds), single-use HMAC approval tokens bound to the action hash, rate caps. Calls `victim/infra.py`. |
 | `approvals.py` | Telegram message with Approve / Reject buttons. |
 | `memory.py` | Firestore (or local JSON) incidents, tokens, action log; `PastIncident` records for the Investigator; LangGraph checkpointer. |
-| `main.py` | `POST /alert`, `POST /telegram/webhook`, `POST /eval/approve` (EVAL_MODE only), `GET /incidents/{id}`. |
+| `main.py` | `POST /alert`, `POST /telegram/webhook`, `POST /eval/approve` (EVAL_MODE only), `GET /incidents/{id}` (needs `X-Alert-Token`, like `/alert`). |
 
 ## Run locally
 

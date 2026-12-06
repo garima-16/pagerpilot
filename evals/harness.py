@@ -225,7 +225,7 @@ class CommanderDriver:
 
     Contract (commander/main.py):
       POST {COMMANDER_URL}/alert           X-Alert-Token, body = shared.schemas.Alert
-      GET  {COMMANDER_URL}/incidents/{id}  {"state": "open|resolved|escalated", "attempts": [...],
+      GET  {COMMANDER_URL}/incidents/{id}  X-Alert-Token; {"state": "open|resolved|escalated", "attempts": [...],
                                             "tokens": {...}, "pending_approval": {...}|null, ...}
       POST {COMMANDER_URL}/eval/approve    X-Eval-Token; only when the Commander runs with
                                            EVAL_MODE=true. Same resolve_approval() as a Telegram tap.
@@ -248,7 +248,7 @@ class CommanderDriver:
         decided: set[str] = set()
         deadline = time.time() + self.timeout_s
         while time.time() < deadline:
-            st = httpx.get(f"{self.url}/incidents/{incident_id}", timeout=15).json()
+            st = httpx.get(f"{self.url}/incidents/{incident_id}", headers=self.alert_h, timeout=15).json()
             pend = st.get("pending_approval")
             if pend and pend["action_hash"] not in decided:
                 decided.add(pend["action_hash"])

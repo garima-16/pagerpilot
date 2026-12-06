@@ -161,3 +161,16 @@ def test_platform_failure_becomes_platform_error(store):
     with pytest.raises(executor.PlatformError, match="PERMISSION_DENIED"):
         executor.execute(a, mint_token(store, a, "tg:1"), store=store, platform=P())
     assert store.count_actions(incident_id=a.incident_id) == 0  # a failed action is not counted as applied
+
+
+def test_incident_status_needs_alert_token():
+    """The Commander is public for the Telegram webhook; incident details are not."""
+    from fastapi.testclient import TestClient
+
+    from commander.main import app
+
+    c = TestClient(app)
+    assert c.get("/health").status_code == 200
+    assert c.get("/incidents/inc-x").status_code == 401
+    assert c.get("/incidents/inc-x", headers={"X-Alert-Token": "wrong"}).status_code == 401
+    assert c.get("/incidents/inc-x", headers={"X-Alert-Token": settings.alert_token}).status_code == 404

@@ -73,7 +73,7 @@ def alert_now(p) -> str:
 def drive(iid: str, decide=lambda req: "approve", timeout=300) -> dict:
     asked, end = [], time.time() + timeout
     while time.time() < end:
-        st = httpx.get(f"{C}/incidents/{iid}", timeout=10).json()
+        st = httpx.get(f"{C}/incidents/{iid}", headers={"X-Alert-Token": "local-alert"}, timeout=10).json()
         pend = st.get("pending_approval")
         if pend and pend["action_hash"] not in [a["action_hash"] for a in asked]:
             asked.append(pend)
