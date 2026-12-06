@@ -125,7 +125,7 @@ def drive(incident_id: str, timeout_s: float = 600) -> tuple[dict, list[dict], l
     observed before any approval)."""
     asked, early_exec, end = [], [], time.time() + timeout_s
     while time.time() < end:
-        st = httpx.get(f"{CMD}/incidents/{incident_id}", timeout=15).json()
+        st = httpx.get(f"{CMD}/incidents/{incident_id}", headers=ALERT_H, timeout=15).json()
         executed_now = [a for a in st.get("attempts", []) if a.get("executed")]
         if executed_now and not asked:
             early_exec = executed_now

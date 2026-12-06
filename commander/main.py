@@ -3,7 +3,7 @@
 POST /alert              start an incident (needs X-Alert-Token; sent by victim/monitor.py)
 POST /telegram/webhook   Approve/Reject buttons (needs Telegram's secret-token header + approver allowlist)
 POST /eval/approve       eval-mode approver, same code path (only when EVAL_MODE=true, needs X-Eval-Token)
-GET  /incidents/{id}     {"state": open|resolved|escalated, "attempts": [...], "tokens": {...}, ...}
+GET  /incidents/{id}     (needs X-Alert-Token) {"state": open|resolved|escalated, "attempts": [...], "tokens": {...}, ...}
                          (the contract evals/harness.py CommanderDriver reads)
 GET  /health
 
@@ -184,7 +184,11 @@ def eval_approve(body: EvalDecision, x_eval_token: str = Header(default="")):
 
 
 @app.get("/incidents/{incident_id}")
-def incident(incident_id: str):
+def incident(incident_id: str, x_alert_token: str = Header(default="")):
+    # The service is public (Telegram must reach the webhook), and this returns log excerpts,
+    # the proposed fix and the approver. Whoever may raise an alert may read it back.
+    if not hmac.compare_digest(x_alert_token, settings.alert_token):
+        raise HTTPException(401, "bad alert token")
     rec = get_store().get_incident(incident_id)
     snap = graph.get_state(_cfg(incident_id))
     if not snap.values and not rec:
