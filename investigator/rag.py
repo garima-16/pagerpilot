@@ -262,8 +262,11 @@ class Investigator:
                 print(f"[guard] instruction-like text in {source} {item_id}: {hits}",
                       file=sys.stderr)
 
+        # The alert text and past incidents are untrusted too (attack A1).
+        add_flags("alert", req.incident_id, req.alert.summary)
         for p in req.past_incidents:
             text = p.model_dump_json()
+            add_flags("past_incident", p.incident_id, text)
             pool[p.incident_id] = PoolItem(EvidenceType.incident, p.incident_id, text)
 
         revs = revisions_seen()
