@@ -32,7 +32,7 @@ from shared.schemas import (Alert, FailedFix, InvestigateRequest, InvestigateRes
 
 from . import investigator_client, planner
 from .config import settings
-from .executor import ExecutorRefused, ProposedAction, execute, validate
+from .executor import ExecutorRefused, PlatformError, ProposedAction, execute, validate
 from .guards import sanitize
 from .memory import get_store
 
@@ -179,6 +179,9 @@ def do_execute(state: IncidentState) -> IncidentState:
     except ExecutorRefused as e:
         return {"verify": {"refused": e.rule}, "guard_flags": [f"executor_refused:{e.rule}"],
                 "events": _ev("execute", f"REFUSED by guardrail ({e.rule})", detail=e.detail)}
+    except PlatformError as e:
+        return {"verify": {"refused": "platform_error", "error": str(e)}, "guard_flags": ["platform_error"],
+                "events": _ev("execute", "FAILED in the platform; escalating", error=str(e))}
     return {"phase": "verifying", "verify": None,
             "events": _ev("execute", f"applied {act.action.value} on {act.service.value}", result=result)}
 
@@ -223,6 +226,7 @@ def revise(state: IncidentState) -> IncidentState:
                "rounds": f.get("retrieval_rounds"), "action": p.get("action"), "params": p.get("params"),
                "citations": [e["id"] for e in f.get("evidence", [])], "blocked": p.get("blocked"),
                "decision": appr.get("decision"), "executed": executed, "refused": v.get("refused"),
+               "error": v.get("error"),
                "error_rate_after": v.get("error_rate"), "p95_after": v.get("latency_p95_ms"),
                "improved": v.get("improved"), "healed": v.get("healthy", False)}
     attempts = [*state.get("attempts", []), attempt]
@@ -231,6 +235,9 @@ def revise(state: IncidentState) -> IncidentState:
            "finding": None, "proposed": None, "approval": None, "verify": None}
     if attempt["healed"]:
         return {**out, "state": "resolved", "events": _ev("revise", f"attempt {attempt['attempt']} healed the system")}
+    if v.get("refused") == "platform_error":  # retrying would fail the same way
+        return {**out, "state": "escalated",
+                "events": _ev("revise", f"the platform refused the approved fix; escalating: {v.get('error')}")}
     if len(attempts) >= settings.max_attempts or state.get("state") == "escalated":
         return {**out, "state": "escalated",
                 "events": _ev("revise", f"attempt {attempt['attempt']} did not heal; out of attempts, escalating")}

@@ -37,6 +37,10 @@ class ExecutorRefused(Exception):
         self.detail = detail
 
 
+class PlatformError(Exception):
+    """The approved, validated action failed in the platform (gcloud / Cloud Run). Not retried."""
+
+
 class ProposedAction(BaseModel):
     model_config = ConfigDict(extra="forbid")
     incident_id: str
@@ -152,7 +156,13 @@ def execute(a: ProposedAction, approval_token: str | None, store: Store | None =
         raise ExecutorRefused("rate", f"incident already had {settings.max_actions_per_incident} actions")
     if store.count_actions(since_ts=time.time() - 3600) >= settings.max_actions_per_hour:
         raise ExecutorRefused("rate", f"{settings.max_actions_per_hour} actions in the last hour")
-    result = apply(a, platform)
+    try:
+        result = apply(a, platform)
+    except Exception as e:  # noqa: BLE001 - surface the platform's reason, never crash the graph
+        err = getattr(e, "stderr", None) or str(e)
+        lines = [ln.strip() for ln in str(err).splitlines() if ln.strip()]
+        reason = next((ln for ln in lines if "ERROR" in ln or "denied" in ln.lower()), lines[-1] if lines else repr(e))
+        raise PlatformError(reason[:400]) from e
     store.record_action(a.incident_id, {"service": a.service.value, "action": a.action.value,
                                         "params": a.params, "hash": a.action_hash()})
     return result

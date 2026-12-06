@@ -79,9 +79,10 @@ def run_graph(payload: Any, incident_id: str) -> None:
         state = result.get("state")
         jlog("incident_done", incident_id=incident_id, state=state, attempts=len(result.get("attempts", [])))
         last = (result.get("attempts") or [{}])[-1]
+        detail = (f"the platform refused it: {last['error']}" if last.get("error")
+                  else f"error rate after {last.get('error_rate_after')}")
         approvals.notify(f"PagerPilot {incident_id}: {state} after {len(result.get('attempts', []))} attempt(s). "
-                         f"Last: {last.get('action')} on {last.get('service')}, "
-                         f"error rate after {last.get('error_rate_after')}")
+                         f"Last: {last.get('action')} on {last.get('service')}, {detail}")
 
 
 def pending_request(incident_id: str) -> dict[str, Any] | None:
