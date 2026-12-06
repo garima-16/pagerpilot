@@ -6,6 +6,7 @@
 #   run.developer       on pp-frontend, pp-orders, pp-inventory only (the services it may fix)
 #   run.viewer          project-wide, read-only (gcloud lists revisions for rollback checks)
 #   serviceAccountUser  on victim-sa only (new revisions run as victim-sa)
+#   artifactregistry.reader on the pagerpilot image repo only (updates pull the pp-* image)
 #   datastore.user      Firestore: memory, approval tokens, LangGraph checkpoints
 #   run.invoker         on the Investigator only (granted in commander-deploy.sh)
 #   secretAccessor      on the Commander's own secrets only
@@ -43,6 +44,9 @@ for svc in pp-frontend pp-orders pp-inventory; do
   gcloud run services add-iam-policy-binding "$svc" --region "$GCP_REGION" \
     --member "serviceAccount:$SA" --role roles/run.developer >/dev/null
 done
+# Updates re-resolve the pp-* image, so the deployer needs to read it (this repo only).
+gcloud artifacts repositories add-iam-policy-binding "$REPO" --location "$GCP_REGION" \
+  --member "serviceAccount:$SA" --role roles/artifactregistry.reader >/dev/null
 
 # Secrets already exist in the project under the team's names (created with the other
 # services). Check them and give commander-sa read access to the ones it needs.

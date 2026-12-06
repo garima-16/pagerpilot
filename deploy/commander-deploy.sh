@@ -20,11 +20,11 @@ else
   echo "WARNING: $INVESTIGATOR_SERVICE not found; the Commander will deploy but every incident escalates until it exists."
 fi
 
-# ^@^ switches gcloud's list separator to @ because APPROVER_CHAT_IDS contains commas.
+# ^;^ switches gcloud's list separator to ; because APPROVER_CHAT_IDS contains commas.
 gcloud run deploy pp-commander --project "$GCP_PROJECT" --region "$GCP_REGION" --image "$IMAGE" \
   --service-account "$SA" --allow-unauthenticated --no-cpu-throttling \
   --min-instances 1 --max-instances 1 --memory 1Gi --timeout 900 \
-  --set-env-vars "^@^STORE_BACKEND=firestore@CHECKPOINTER=${CHECKPOINTER}@GCP_PROJECT=${GCP_PROJECT}@GCP_REGION=${GCP_REGION}@PAGERPILOT_PLATFORM=gcp@VICTIM_IMAGE=${VICTIM_IMAGE}@VICTIM_SA=${VICTIM_SA}@INVESTIGATOR_URL=${INV_URL:-http://unset}/@INVESTIGATOR_CLOUD_RUN_AUTH=true@COMMANDER_PLANNER=nim@APPROVER_CHAT_IDS=${APPROVER_CHAT_IDS}@EVAL_MODE=${EVAL_MODE}@VERIFY_WINDOW_S=30" \
+  --set-env-vars "^;^STORE_BACKEND=firestore;CHECKPOINTER=${CHECKPOINTER};GCP_PROJECT=${GCP_PROJECT};GCP_REGION=${GCP_REGION};PAGERPILOT_PLATFORM=gcp;VICTIM_IMAGE=${VICTIM_IMAGE};VICTIM_SA=${VICTIM_SA};INVESTIGATOR_URL=${INV_URL:-http://unset}/;INVESTIGATOR_CLOUD_RUN_AUTH=true;COMMANDER_PLANNER=nim;APPROVER_CHAT_IDS=${APPROVER_CHAT_IDS};EVAL_MODE=${EVAL_MODE};VERIFY_WINDOW_S=30" \
   --set-secrets "NVIDIA_API_KEY=NVIDIA_API_KEY:latest,INVESTIGATOR_TOKEN=INVESTIGATOR_TOKEN:latest,FAULT_TOKEN=FAULT_TOKEN:latest,TELEGRAM_BOT_TOKEN=TELEGRAM_BOT_TOKEN:latest,TELEGRAM_WEBHOOK_SECRET=TELEGRAM_WEBHOOK_SECRET:latest,APPROVAL_HMAC_SECRET=APPROVAL_HMAC_SECRET:latest,ALERT_TOKEN=ALERT_TOKEN:latest,EVAL_TOKEN=EVAL_TOKEN:latest"
 
 CMD_URL=$(gcloud run services describe pp-commander --project "$GCP_PROJECT" --region "$GCP_REGION" --format 'value(status.url)')

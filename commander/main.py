@@ -35,6 +35,9 @@ from .graph import build_graph
 from .memory import get_store, make_checkpointer
 
 logging.basicConfig(stream=sys.stdout, level=logging.INFO, format="%(message)s")
+# httpx logs every request URL at INFO, and Telegram Bot API URLs contain the bot token.
+for _name in ("httpx", "httpcore"):
+    logging.getLogger(_name).setLevel(logging.WARNING)
 log = logging.getLogger("pagerpilot")
 
 app = FastAPI(title="PagerPilot Commander")
