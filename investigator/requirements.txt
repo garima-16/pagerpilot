@@ -1,0 +1,9 @@
+# Investigator (Garima). Pins match victim/ and commander/ where they overlap.
+fastapi==0.165.1
+uvicorn==0.55.0
+httpx==0.29.0
+opentelemetry-api==1.45.3  # 1.46.0 breaks fastapi 0.165 telemetry (get_logger signature)
+pydantic==2.13.5
+PyYAML==6.0.4
+google-auth==2.63.2              # Cloud Run revisions API (PAGERPILOT_PLATFORM=gcp)
+google-cloud-logging>=3.11,<4    # reads pp-* service logs (PAGERPILOT_PLATFORM=gcp)

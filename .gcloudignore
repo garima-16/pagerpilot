@@ -1,0 +1,10 @@
+# Files Cloud Build must not upload. Starts from .gitignore (which already
+# excludes .env, the venv and the index), plus local-only material.
+#!include:.gitignore
+.git
+.github
+evals/results
+evals/attacks/results
+tests
+*.md
+!investigator/corpus/*.md
