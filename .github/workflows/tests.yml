@@ -1,0 +1,33 @@
+# Unit tests on every PR and push to main. No secrets, model or cloud access needed:
+# the Commander guardrail tests and the A2A protocol tests use fakes.
+name: tests
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"   # same as the Cloud Run images
+          cache: pip
+          cache-dependency-path: "*/requirements.txt"
+      - name: Install
+        run: pip install -r investigator/requirements.txt -r commander/requirements.txt -r victim/requirements.txt pytest
+      - name: Commander guardrail tests
+        run: python -m pytest -q tests/test_commander_guards.py
+      - name: Investigator A2A protocol tests
+        run: python -m investigator.test_a2a
