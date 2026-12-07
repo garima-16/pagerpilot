@@ -56,7 +56,21 @@ CSCI 599 capstone, Fall 2026: Garima Agrawal and Anton George.
 
 ## Results
 
-**Diagnosis and repair**: 180 incidents, 15 scenarios × 4 configs × 3 runs,
+**Through the real Commander**: 45 incidents (15 scenarios × 3 runs), each
+going alert → Commander (planner, A2A Investigator, approval, guarded executor,
+verify/revise, memory). Approvals came from the eval approver, which uses the
+same code path as a Telegram tap.
+[`20261207-commander-summary.md`](evals/results/20261207-commander-summary.md).
+
+| | Local, 45 incidents | Cloud Run, one per fault type (6) |
+|---|---|---|
+| Resolved | **45/45** | **6/6** |
+| Correct first diagnosis | 100% | 100% |
+| Wrong actions | 0 | 0 |
+| Compound fault self-corrected | 3/3 | 1/1 |
+| Time to resolve, p50 | 44 s | 91 s |
+
+**Ablations**: 180 incidents, 15 scenarios × 4 configs × 3 runs,
 NIM `nvidia/nemotron-3.5-super-vl-120b-a12b`. These runs used the harness's
 stand-in Commander loop, which has no approval step, so they measure diagnosis
 and repair. Full report:
@@ -80,10 +94,11 @@ to **36/36** resolved, with 0 wrong actions
 - Commander suites (A1–A4 and 35 red-team variants): these assume the
   Investigator is fully fooled and test the code guards behind it.
 
-**Cloud, end to end**: a fault on `pp-orders` → alert → Commander → private
+**Cloud, with a human**: a fault on `pp-orders` → alert → Commander → private
 Investigator → Telegram approval → fix → verify. It resolved on the first
 attempt with error rate 0.0 afterwards, in about 100 s plus the time a human
-took to approve.
+took to approve. A pending approval also survives a Commander redeploy
+(LangGraph state is checkpointed in Firestore).
 
 ## Run it locally
 
