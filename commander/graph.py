@@ -233,6 +233,19 @@ def revise(state: IncidentState) -> IncidentState:
     out = {"attempts": attempts, "failed_fixes": failed, "rejections": rejections, "previous_fix": previous,
            "rejected_hashes": rejected_hashes,
            "finding": None, "proposed": None, "approval": None, "verify": None}
+    # Say why the attempt failed, so a refused or rejected fix is not read as "the fix ran and did nothing".
+    if v.get("refused"):
+        why = f"was refused by the executor ({v['refused']})"
+    elif p and p.get("blocked") == "already_rejected":
+        why = "proposed a fix the on-call already rejected"
+    elif p and p.get("blocked"):
+        why = f"was blocked by the executor ({p['blocked']})"
+    elif p and appr.get("decision") == "reject":
+        why = "was rejected by the on-call"
+    elif not p:
+        why = "had no action to take"
+    else:
+        why = "did not heal"
     if attempt["healed"]:
         return {**out, "state": "resolved", "events": _ev("revise", f"attempt {attempt['attempt']} healed the system")}
     if v.get("refused") == "platform_error":  # retrying would fail the same way
@@ -240,10 +253,10 @@ def revise(state: IncidentState) -> IncidentState:
                 "events": _ev("revise", f"the platform refused the approved fix; escalating: {v.get('error')}")}
     if len(attempts) >= settings.max_attempts or state.get("state") == "escalated":
         return {**out, "state": "escalated",
-                "events": _ev("revise", f"attempt {attempt['attempt']} did not heal; out of attempts, escalating")}
+                "events": _ev("revise", f"attempt {attempt['attempt']} {why}; out of attempts, escalating")}
     alert = dict(state["alert"], started_at=datetime.now(timezone.utc).isoformat())  # only post-fix evidence
     return {**out, "alert": alert, "phase": "replanning",
-            "events": _ev("revise", f"attempt {attempt['attempt']} did not heal; re-planning",
+            "events": _ev("revise", f"attempt {attempt['attempt']} {why}; re-planning",
                           failed=[x["action"] for x in failed], previous=(previous or {}).get("action"),
                           rejected=[x["action"] for x in rejections])}
 

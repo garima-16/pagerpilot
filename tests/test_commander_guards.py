@@ -206,3 +206,20 @@ def test_run_graph_logs_every_new_event(monkeypatch):
     m.run_graph(None, "inc-log-test")
     traces = [msg for event, msg in logged if event == "trace"]
     assert traces == [e["msg"] for e in new]
+
+
+def test_revise_trace_says_why_an_attempt_failed():
+    """A refused fix must not read as "did not heal": the on-call needs to know it never ran."""
+    from commander.graph import revise
+
+    base = {"alert": {"service": "inventory", "signal": "error_rate", "value": 0.5, "threshold": 0.05,
+                      "started_at": "2026-12-07T00:00:00+00:00"},
+            "finding": {"root_cause": "slow_dependency", "root_cause_service": "inventory", "evidence": []},
+            "proposed": {"action": "restart_service", "params": {}, "hash": "h1"},
+            "approval": {"decision": "approve"}, "attempts": []}
+    refused = revise({**base, "verify": {"refused": "rate"}})
+    assert refused["events"][-1]["msg"] == "attempt 1 was refused by the executor (rate); re-planning"
+    rejected = revise({**base, "approval": {"decision": "reject"}, "verify": None})
+    assert rejected["events"][-1]["msg"] == "attempt 1 was rejected by the on-call; re-planning"
+    healed_not = revise({**base, "verify": {"improved": False, "healthy": False}})
+    assert healed_not["events"][-1]["msg"] == "attempt 1 did not heal; re-planning"
