@@ -1,7 +1,7 @@
 # PagerPilot evaluation results
 
 - Dates: 2026-12-07T20:37:31+00:00 to 2026-12-07T21:33:42+00:00
-- Model: 
+- Model: nvidia/nemotron-3.5-super-vl-120b-a12b
 - Incidents: 45; runs per config: full n=3
 - Not measured (infrastructure errors, excluded): 0
 - Values are mean ± standard deviation across runs.

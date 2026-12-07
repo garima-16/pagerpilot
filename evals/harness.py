@@ -40,7 +40,7 @@ from pathlib import Path
 
 import yaml
 
-from investigator.llm import LLMError
+from investigator.llm import LLM_MODEL, LLMError
 from investigator.rag import Investigator, request_for_now
 from shared.schemas import (FailedFix, PastIncident, RootCause, Service, Signal,
                             SuggestedAction)
@@ -332,6 +332,7 @@ class CommanderDriver:
             "stages_fixed": stage,
             "detail": attempts,
             "incident_id": st.get("incident_id"),
+            "model": LLM_MODEL,  # the Commander and its Investigator read the same PAGERPILOT_LLM_MODEL
         }
 
 
