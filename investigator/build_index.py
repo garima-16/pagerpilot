@@ -17,6 +17,7 @@ from __future__ import annotations
 import argparse
 import json
 import math
+import os
 import re
 from collections import Counter
 from dataclasses import dataclass
@@ -95,7 +96,13 @@ class Index:
     @classmethod
     def load(cls) -> "Index":
         data = json.loads(INDEX_FILE.read_text())
-        return cls([Chunk(**c) for c in data["chunks"]], data["embed_model"])
+        chunks = [Chunk(**c) for c in data["chunks"]]
+        # Held-out evaluation: hide every runbook and postmortem tagged with these faults,
+        # e.g. PAGERPILOT_HOLDOUT_FAULTS=bad_env_var,memory_leak. Unset in normal use.
+        held = {f.strip() for f in os.environ.get("PAGERPILOT_HOLDOUT_FAULTS", "").split(",") if f.strip()}
+        if held:
+            chunks = [c for c in chunks if not held & set(c.faults)]
+        return cls(chunks, data["embed_model"])
 
     # ---- search -----------------------------------------------------------
     def _keyword(self, q: list[str], i: int) -> float:

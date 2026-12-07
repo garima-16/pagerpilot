@@ -174,3 +174,35 @@ def test_incident_status_needs_alert_token():
     assert c.get("/incidents/inc-x").status_code == 401
     assert c.get("/incidents/inc-x", headers={"X-Alert-Token": "wrong"}).status_code == 401
     assert c.get("/incidents/inc-x", headers={"X-Alert-Token": settings.alert_token}).status_code == 404
+
+
+def test_run_graph_logs_every_new_event(monkeypatch):
+    """A resumed run that is refused and then re-plans adds more than six events; the refusal must be logged."""
+    from types import SimpleNamespace
+
+    import commander.main as m
+
+    before = [{"ts": 1, "node": "propose", "msg": "restart_service {} on inventory"}]
+    new = [{"ts": 2, "node": "approve", "msg": "approve by eval-approver"},
+           {"ts": 3, "node": "execute", "msg": "REFUSED by guardrail (rate)"},
+           {"ts": 4, "node": "revise", "msg": "attempt 1 did not heal; re-planning"},
+           {"ts": 5, "node": "plan", "msg": "ranked hypotheses"},
+           {"ts": 6, "node": "investigate", "msg": "root cause slow_dependency in inventory"},
+           {"ts": 7, "node": "propose", "msg": "Investigator suggested no action"},
+           {"ts": 8, "node": "revise", "msg": "out of attempts, escalating"},
+           {"ts": 9, "node": "remember", "msg": "saved as escalated"}]
+
+    class FakeGraph:
+        def get_state(self, cfg):
+            return SimpleNamespace(values={"events": before})
+
+        def invoke(self, payload, cfg):
+            return {"events": before + new, "state": "escalated", "attempts": [{}]}
+
+    logged = []
+    monkeypatch.setattr(m, "graph", FakeGraph())
+    monkeypatch.setattr(m, "jlog", lambda event, **kw: logged.append((event, kw.get("msg"))))
+    monkeypatch.setattr(m.approvals, "notify", lambda *a, **k: None)
+    m.run_graph(None, "inc-log-test")
+    traces = [msg for event, msg in logged if event == "trace"]
+    assert traces == [e["msg"] for e in new]

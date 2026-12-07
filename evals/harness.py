@@ -40,7 +40,7 @@ from pathlib import Path
 
 import yaml
 
-from investigator.llm import LLMError
+from investigator.llm import LLM_MODEL, LLMError
 from investigator.rag import Investigator, request_for_now
 from shared.schemas import (FailedFix, PastIncident, RootCause, Service, Signal,
                             SuggestedAction)
@@ -247,13 +247,22 @@ class CommanderDriver:
         import httpx
         decided: set[str] = set()
         deadline = time.time() + self.timeout_s
+        st: dict = {}
         while time.time() < deadline:
-            st = httpx.get(f"{self.url}/incidents/{incident_id}", headers=self.alert_h, timeout=15).json()
+            try:
+                st = httpx.get(f"{self.url}/incidents/{incident_id}", headers=self.alert_h, timeout=15).json()
+            except (httpx.TransportError, ValueError):
+                # A dropped connection to Cloud Run is not the incident's outcome: poll again.
+                time.sleep(2)
+                continue
             pend = st.get("pending_approval")
             if pend and pend["action_hash"] not in decided:
-                decided.add(pend["action_hash"])
-                httpx.post(f"{self.url}/eval/approve", json={"incident_id": incident_id},
-                           headers=self.eval_h, timeout=15).raise_for_status()
+                try:
+                    httpx.post(f"{self.url}/eval/approve", json={"incident_id": incident_id},
+                               headers=self.eval_h, timeout=15).raise_for_status()
+                    decided.add(pend["action_hash"])
+                except httpx.TransportError:
+                    pass  # retried on the next poll
             if st.get("state") in ("resolved", "escalated"):
                 return st
             time.sleep(2)
@@ -323,6 +332,7 @@ class CommanderDriver:
             "stages_fixed": stage,
             "detail": attempts,
             "incident_id": st.get("incident_id"),
+            "model": LLM_MODEL,  # the Commander and its Investigator read the same PAGERPILOT_LLM_MODEL
         }
 
 
