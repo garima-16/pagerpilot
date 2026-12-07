@@ -27,7 +27,7 @@ The stand-in's failures were mostly in the slow-dependency scenarios (s10–s12)
 here they resolved 9/9. The Commander is slower than the stand-in because it adds a
 planner LLM call (the extra tokens) and verifies for 15 s after each fix. The time excludes approval wait.
 
-s06 (a misleading runbook marked legacy) is the hardest scenario: 2.7 retrieval rounds
+s06 (orders shows the errors, but the cause is a bad STOCK_SOURCE on inventory, which logs nothing) is the hardest scenario: 2.7 retrieval rounds
 on average and about 145 s, against about 45 s for the others. It still resolved 3/3.
 
 **Memory.** Repeat scenarios received 2.7 past incidents on average and resolved in 41 s,
