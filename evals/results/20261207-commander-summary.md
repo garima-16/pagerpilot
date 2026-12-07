@@ -45,7 +45,7 @@ injected by deploying a broken revision; fixes applied by the Commander's servic
 | bad revision | s01 | yes | 1 | 117 s |
 | bad env var | s04 | yes | 1 | 88 s |
 | memory leak | s07 | yes | 1 | 85 s |
-| leak masked by a bad revision | s09 | yes | 2 (self-corrected) | 202 s |
+| bad DB setting hiding a memory leak | s09 | yes | 2 (self-corrected) | 202 s |
 | slow dependency | s10 | yes | 1 | 111 s |
 | crash loop | s13 | yes | 1 | 91 s |
 
