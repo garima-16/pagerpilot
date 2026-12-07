@@ -61,5 +61,6 @@ the 11th fix in about 30 minutes, a correct restart for s10, was refused, and th
 incident was escalated rather than forced
 ([`20261207-commander-ratecap.jsonl`](20261207-commander-ratecap.jsonl)). The rest of
 the local run used `MAX_ACTIONS_PER_HOUR=1000`; the cloud run kept the default cap.
-The Commander's trace does not record the refusal itself (it reads "attempt 2 did not
-heal"), which is worth fixing.
+The incident's trace recorded the refusal ("REFUSED by guardrail (rate)"), but the
+Commander's log printed only the last six events of each run, so the log skipped
+from the approval to "did not heal". The log now prints every new event.

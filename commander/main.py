@@ -61,6 +61,9 @@ def _lock(incident_id: str) -> threading.Lock:
 def run_graph(payload: Any, incident_id: str) -> None:
     """Run until the graph ends or pauses for approval. Sends the approval request on pause."""
     with _lock(incident_id):
+        # Log every event this run adds. A fixed tail (it was the last 6) dropped the execute
+        # event, e.g. "REFUSED by guardrail", whenever a run went on to re-plan and propose.
+        logged = len((graph.get_state(_cfg(incident_id)).values or {}).get("events", []))
         try:
             result = graph.invoke(payload, _cfg(incident_id))
         except Exception as e:  # noqa: BLE001
@@ -71,7 +74,7 @@ def run_graph(payload: Any, incident_id: str) -> None:
                                        "guard_flags": [f"graph_error:{type(e).__name__}"]})
             approvals.notify(f"PagerPilot {incident_id}: internal error, escalating to a human. {e!r}"[:500])
             return
-    for ev in result.get("events", [])[-6:]:
+    for ev in result.get("events", [])[logged:]:
         jlog("trace", incident_id=incident_id, **ev)
     if "__interrupt__" in result:
         req = result["__interrupt__"][0].value
