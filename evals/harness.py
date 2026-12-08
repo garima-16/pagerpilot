@@ -31,6 +31,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import sys
 import time
 import traceback
@@ -383,7 +384,7 @@ def main(argv=None) -> int:
             else list(range(1, args.runs + 1)))
     scenarios = load_scenarios(args.scenarios.split(",") if args.scenarios else None)
     driver = (StandInDriver(args.warmup, args.verify) if args.driver == "standin"
-              else CommanderDriver(args.warmup))
+              else CommanderDriver(args.warmup, float(os.environ.get("HARNESS_TIMEOUT_S", "900"))))
     RESULTS_DIR.mkdir(exist_ok=True)
     out_path = Path(args.out) if args.out else RESULTS_DIR / (
         f"{datetime.now():%Y%m%d-%H%M}-{'+'.join(c.name for c in configs)}.jsonl")
