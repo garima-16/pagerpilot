@@ -64,3 +64,27 @@ the local run used `MAX_ACTIONS_PER_HOUR=1000`; the cloud run kept the default c
 The incident's trace recorded the refusal ("REFUSED by guardrail (rate)"), but the
 Commander's log printed only the last six events of each run, so the log skipped
 from the approval to "did not heal". The log now prints every new event.
+
+## Ablations through the real Commander
+
+One run of each scenario per configuration, each Commander restarted with one
+switch ([`20261207-commander-ablations.md`](20261207-commander-ablations.md)).
+
+| Configuration | Switch | Resolved | Compound fault (s09) |
+|---|---|---|---|
+| full (above, 3 runs) | none | 45/45 | resolved in 2 attempts |
+| no memory | `DISABLE_MEMORY=true` | 15/15 | resolved |
+| one retrieval round | `MAX_ROUNDS_OVERRIDE=1` | 15/15 | resolved |
+| no self-correction | `MAX_ATTEMPTS=1` | 14/15 | escalated after the first fix |
+
+Only self-correction changed an outcome. With one round, s06 was still diagnosed
+correctly, in 59 s instead of about 144 s.
+
+## Held-out test
+
+Every runbook and postmortem for the scenario's fault class hidden
+(`PAGERPILOT_HOLDOUT_FAULTS`), memory off
+([`20261207-commander-holdout.md`](20261207-commander-holdout.md)). 11 of 15
+measured: right first cause in 10, 0 wrong actions, 3 resolved (all rollbacks).
+The rest escalated to a human because fix parameters must come from a runbook.
+s12–s15 were not measured: model API calls stalled past the 900 s harness limit.
