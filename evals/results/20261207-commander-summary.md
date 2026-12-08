@@ -84,7 +84,9 @@ correctly, in 59 s instead of about 144 s.
 
 Every runbook and postmortem for the scenario's fault class hidden
 (`PAGERPILOT_HOLDOUT_FAULTS`), memory off
-([`20261207-commander-holdout.md`](20261207-commander-holdout.md)). 11 of 15
-measured: right first cause in 10, 0 wrong actions, 3 resolved (all rollbacks).
-The rest escalated to a human because fix parameters must come from a runbook.
-s12–s15 were not measured: model API calls stalled past the 900 s harness limit.
+([`20261207-commander-holdout.md`](20261207-commander-holdout.md)).
+All 15 measured: right first cause in 14 (the other was a model API timeout),
+0 wrong actions, 5 resolved, all by rollback (3 bad revisions, 2 of 3 crash
+loops). The rest escalated to a human because fix parameters must come from a
+runbook. s12–s15 needed a rerun with a 2,400 s harness limit
+(`HARNESS_TIMEOUT_S`) after model API calls stalled past 900 s.
