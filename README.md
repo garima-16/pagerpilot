@@ -70,7 +70,14 @@ same code path as a Telegram tap.
 | Compound fault self-corrected | 3/3 | 1/1 |
 | Time to resolve, p50 | 44 s | 91 s |
 
-**Ablations**: 180 incidents, 15 scenarios × 4 configs × 3 runs,
+Through the real Commander, one run per scenario: no memory 15/15, one
+retrieval round 15/15, no self-correction 14/15 (the compound fault escalates).
+With the fault's runbooks and memory hidden, the first diagnosis was right in
+10 of 11 measured scenarios with 0 wrong actions; only rollbacks were fixed,
+and the rest escalated to a human
+([`20261207-commander-holdout.md`](evals/results/20261207-commander-holdout.md)).
+
+**Ablations (stand-in loop, Dec 5)**: 180 incidents, 15 scenarios × 4 configs × 3 runs,
 NIM `nvidia/nemotron-3.5-super-vl-120b-a12b`. These runs used the harness's
 stand-in Commander loop, which has no approval step, so they measure diagnosis
 and repair. Full report:
