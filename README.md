@@ -165,6 +165,14 @@ deploy/commander-deploy.sh       # Commander + Telegram webhook
 python -m deploy.cloud_check     # break pp-orders, ask the cloud Investigator, reset
 ```
 
+To follow an incident live (one line per step: memory, plan, A2A investigation, proposal,
+approval, execution, verification, re-planning), with `ALERT_TOKEN` and `COMMANDER_URL` set:
+
+```bash
+python -m evals.watch            # waits for the next alert and follows it to the end
+python -m evals.timeline <incident-id> -o timeline.html   # the full trace afterwards
+```
+
 | Service | Access | Runs as | Can do |
 |---|---|---|---|
 | `pp-frontend`, `pp-orders`, `pp-inventory` | public demo shop | `victim-sa` | nothing |
