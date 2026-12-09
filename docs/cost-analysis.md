@@ -61,7 +61,7 @@ request-based billing $0.000024 per vCPU-second and $0.0000025 per GiB-second.
 | Load | Commander | Investigator | LLM (typical) | LLM (held-out rate) | **Total** |
 |---|---|---|---|---|---|
 | 5 incidents/day (35/week) | $12.10 | $0.06 | $0.10 | $0.57 | **≈ $12–13 / week** |
-| 50 incidents/day (350/week) | $12.10 | $0.56 | $1.01 | $5.69 | **≈ $14–19 / week** |
+| 50 incidents/day (350/week) | $12.10 | $0.56 | $1.01 | $5.69 | **≈ $14–18 / week** |
 
 **About 90% of the cost is the always-on Commander, not the model.** It runs with
 `--min-instances 1 --no-cpu-throttling` because the `/alert` handler returns 202 and runs the

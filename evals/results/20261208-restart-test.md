@@ -29,7 +29,7 @@ From Cloud Logging, filtered on `jsonPayload.incident_id` (times UTC):
 | 07:50:19 | `pp-commander-00011-zq5` | propose | set_env_var {'key': 'DB_URL', ...} on orders; approval request sent, graph paused at `interrupt()` |
 | – | – | – | **Commander redeployed → `pp-commander-00012-lv4`** |
 | 07:52:05 | `pp-commander-00012-lv4` | – | Telegram callback received by the new revision |
-| 07:53:03 | `pp-commander-00012-lv4` | approve | approve by tg:1926330292 |
+| 07:53:03 | `pp-commander-00012-lv4` | approve | approved by a human (Telegram) |
 | 07:53:03 | `pp-commander-00012-lv4` | execute | applied set_env_var on orders |
 | 07:53:03 | `pp-commander-00012-lv4` | verify | healthy |
 | 07:53:03 | `pp-commander-00012-lv4` | remember | saved as resolved |
