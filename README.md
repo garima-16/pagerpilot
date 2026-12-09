@@ -73,6 +73,39 @@ Line numbers are for `main` as of Dec 8, 2026.
 | Evaluation harness | Custom harness: 15 fault scenarios with ground truth, driven through the real Commander | [`evals/harness.py`](evals/harness.py) L223–337, L344–402; [`evals/report.py`](evals/report.py) L31–54, L120–172; [`evals/timeline.py`](evals/timeline.py) L95–133 | `CommanderDriver`, `run_pass()`, `per_run()`, `render()` | Metrics: resolve rate, correct first diagnosis and action, wrong-action rate, self-correction, time to resolve (p50/p95), tokens per incident. Results in [`evals/results/`](evals/results). |
 | Deployment / persistence | Cloud Run (5 services) + Firestore + Secret Manager | [`deploy/commander-deploy.sh`](deploy/commander-deploy.sh), [`deploy/commander.env`](deploy/commander.env), [`deploy/gcp.sh`](deploy/gcp.sh), [`commander/Dockerfile`](commander/Dockerfile), [`investigator/Dockerfile`](investigator/Dockerfile), [`victim/Dockerfile`](victim/Dockerfile); [`commander/memory.py`](commander/memory.py) L129–207 | `FirestoreStore`, `FirestoreSaver` | Incident memory, approval tokens and graph checkpoints in Firestore; secrets in Secret Manager; state survives restarts and redeploys (tested with an approval pending across a redeploy). |
 
+More detail: [failure modes](docs/failure-modes.md), [cost analysis](docs/cost-analysis.md), [restart test](evals/results/20261208-restart-test.md).
+
+## Why this design
+
+- **Two agents, because the two jobs need different trust levels.** Diagnosis reads
+  attacker-reachable text: logs, documents, alert summaries. Acting changes production.
+  The Investigator can read everything and change nothing. The Commander can change
+  three services and never reads raw logs; it only gets a schema-checked A2A reply. A
+  fooled Investigator can at most *propose* something, and the executor re-checks every
+  proposal against live state. A2A gives a typed boundary that we can also attack on
+  purpose (`rogue_investigator.py`).
+- **A LangGraph state machine instead of one agent loop.** Incident response has fixed
+  steps that must happen in order (approve before execute, verify after execute).
+  Encoding them as graph edges, not prompt instructions, makes the approval step
+  impossible to skip; attack A3 shows this. `interrupt()` gives a pause that can last
+  minutes or hours.
+- **Human approval in Telegram.** On-call engineers already live in chat, and
+  approving from a phone needs no developer setup. Each approval is bound to one
+  action hash, so a button tap can't be reused for a different change.
+- **Iterative RAG over runbooks and postmortems.** Real incidents often show up on
+  one service but start in another (s06). One-shot retrieval misses those; the
+  Investigator decides what to fetch next, and every claim must cite something it
+  actually retrieved.
+- **Cloud Run plus Firestore.** The system being repaired runs on Cloud Run, so the
+  Commander uses the platform's own API (revisions, env vars, scaling) through a
+  scoped service account. Instances can be replaced at any time, so all state is in
+  Firestore: incident memory, approval tokens and LangGraph checkpoints. The
+  Commander runs `--min-instances 1` because it keeps working in the background after
+  answering a request. That is about 90% of the weekly cost
+  ([cost analysis](docs/cost-analysis.md)).
+- **A free NIM model.** It's free for development under the course's priority order,
+  and it's strong enough at reasoning that the 45-incident eval had no wrong actions.
+
 ## Results
 
 **Through the real Commander**: 45 incidents (15 scenarios × 3 runs), each
